@@ -215,4 +215,58 @@ describe('ProcessingIterableProvider', function () {
 
     expect(await collect(provider.values())).to.deep.equal(['n1', 'n2', 'n3']);
   });
+
+  describe('events', function () {
+    it('should emit processed per consumed value, in order', async function () {
+      const provider = new ProcessingIterableProvider<number, string>({
+        provider: () => [1, 2],
+        processor: (input: number) => `n${input}`,
+      });
+      const calls: [number, string][] = [];
+
+      provider.on('processed', (input, output) => calls.push([input, output]));
+
+      await collect(provider.values());
+
+      expect(calls).to.deep.equal([
+        [1, 'n1'],
+        [2, 'n2'],
+      ]);
+    });
+
+    it('should not emit processed for values never consumed', async function () {
+      const provider = new ProcessingIterableProvider<number>({
+        provider: () => [1, 2, 3],
+        processor: (input: number) => input,
+      });
+      const inputs: number[] = [];
+
+      provider.on('processed', input => inputs.push(input));
+
+      for await (const value of provider.values()) {
+        if (value === 2) {
+          break;
+        }
+      }
+
+      expect(inputs).to.deep.equal([1, 2]);
+    });
+
+    it('should not emit processed when the processor throws', async function () {
+      const provider = new ProcessingIterableProvider<number>({
+        provider: () => [1],
+        processor: () => {
+          throw new Error('processor failed');
+        },
+      });
+      let emitted = false;
+
+      provider.on('processed', () => (emitted = true));
+
+      await expect(collect(provider.values())).to.be.rejectedWith(
+        'processor failed',
+      );
+      expect(emitted).to.be.false;
+    });
+  });
 });
