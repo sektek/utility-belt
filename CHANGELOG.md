@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.6](https://github.com/sektek/utility-belt/compare/v0.4.5...v0.4.6) (2026-11-29)
+
+### Features
+
+* **utility-belt:** emit processed event from ProcessingProvider ([#73](https://github.com/sektek/utility-belt/issues/73)) ([083246f](https://github.com/sektek/utility-belt/commit/083246f4943afed600812c36aa492a4095ffbf67))
+
 ## [0.4.5](https://github.com/sektek/utility-belt/compare/v0.4.4...v0.4.5) (2026-11-29)
 
 ### Features
