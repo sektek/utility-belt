@@ -269,4 +269,95 @@ describe('ProcessingIterableProvider', function () {
       expect(emitted).to.be.false;
     });
   });
+
+  describe('error handling', function () {
+    const failOnTwo = (input: number) => {
+      if (input === 2) {
+        throw new Error('two failed');
+      }
+
+      return input * 10;
+    };
+
+    it('should emit error then reject by default', async function () {
+      const provider = new ProcessingIterableProvider<number>({
+        provider: () => [1, 2, 3],
+        processor: failOnTwo,
+      });
+      const calls: [string, number][] = [];
+
+      provider.on('error', (error, value) =>
+        calls.push([error.message, value]),
+      );
+
+      await expect(collect(provider.values())).to.be.rejectedWith('two failed');
+      expect(calls).to.deep.equal([['two failed', 2]]);
+    });
+
+    it('should skip the value and continue when the handler returns', async function () {
+      const handled: [string, number | undefined][] = [];
+      const provider = new ProcessingIterableProvider<number>({
+        provider: () => [1, 2, 3],
+        processor: failOnTwo,
+        errorHandler: (error, value) => {
+          handled.push([error.message, value]);
+        },
+      });
+
+      expect(await collect(provider.values())).to.deep.equal([10, 30]);
+      expect(handled).to.deep.equal([['two failed', 2]]);
+    });
+
+    it('should emit error before calling the handler', async function () {
+      const order: string[] = [];
+      const provider = new ProcessingIterableProvider<number>({
+        provider: () => [2],
+        processor: failOnTwo,
+        errorHandler: () => {
+          order.push('handler');
+        },
+      });
+
+      provider.on('error', () => order.push('event'));
+
+      await collect(provider.values());
+
+      expect(order).to.deep.equal(['event', 'handler']);
+    });
+
+    it('should await an async handler', async function () {
+      let done = false;
+      const provider = new ProcessingIterableProvider<number>({
+        provider: () => [2],
+        processor: failOnTwo,
+        errorHandler: async () => {
+          await new Promise(resolve => setTimeout(resolve, 5));
+          done = true;
+        },
+      });
+
+      await collect(provider.values());
+
+      expect(done).to.be.true;
+    });
+
+    it('should emit and handle non-Error throws as Errors', async function () {
+      const received: unknown[] = [];
+      const provider = new ProcessingIterableProvider<number>({
+        provider: () => [1],
+        processor: () => {
+          throw 'plain string';
+        },
+        errorHandler: error => {
+          received.push(error);
+        },
+      });
+
+      await collect(provider.values());
+
+      expect(received).to.have.length(1);
+      expect(received[0]).to.be.instanceOf(Error);
+      expect((received[0] as Error).cause).to.equal('plain string');
+    });
+  });
 });
