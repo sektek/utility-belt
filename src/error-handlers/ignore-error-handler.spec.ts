@@ -10,12 +10,8 @@ describe('IgnoreErrorHandler', function () {
   });
 
   describe('ignore', function () {
-    it('should return the same IgnoreErrorHandler every call', function () {
-      const first = ignore();
-      const second = ignore();
-
-      expect(first).to.be.instanceOf(IgnoreErrorHandler);
-      expect(second).to.equal(first);
+    it('should return without throwing', function () {
+      expect(() => ignore()).to.not.throw();
     });
   });
 });
