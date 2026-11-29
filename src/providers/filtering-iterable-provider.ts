@@ -1,3 +1,5 @@
+import { EventEmitter } from 'eventemitter3';
+
 import {
   IterableProvider,
   IterableProviderComponent,
@@ -5,6 +7,7 @@ import {
 } from '../types/iterable-provider.js';
 import { PredicateComponent, PredicateFn } from '../types/predicate.js';
 import { ProviderComponent, ProviderFn } from '../types/provider.js';
+import { EventEmittingService } from '../types/event-emitting-service.js';
 import { getComponent } from '../get-component.js';
 
 /**
@@ -35,19 +38,34 @@ export type FilteringIterableProviderOptions<R, T = void> = {
 );
 
 /**
+ * Events emitted by a {@link FilteringIterableProvider}.
+ *
+ * @template R - The type of the values being filtered.
+ */
+export type FilteringIterableProviderEvents<R> = {
+  /** Emitted with each value that satisfies the predicate. */
+  accepted: (value: R) => void;
+  /** Emitted with each value that does not satisfy the predicate. */
+  rejected: (value: R) => void;
+};
+
+/**
  * A FilteringIterableProvider combines an IterableProvider with a Predicate.
  * Only the values of the wrapped provider's iterable that satisfy the
  * Predicate are provided. Values are tested lazily and in order. The
- * Predicate is either fixed or provided per call from the context.
+ * Predicate is either fixed or provided per call from the context. Emits
+ * `accepted` or `rejected` with each value tested.
  *
  * @template R - The type of the values provided by the wrapped provider.
  * @template T - The type of the context used by the wrapped provider and the
  *   predicate provider.
  */
-export class FilteringIterableProvider<R, T = void> implements IterableProvider<
-  R,
-  T
-> {
+export class FilteringIterableProvider<R, T = void>
+  extends EventEmitter
+  implements
+    IterableProvider<R, T>,
+    EventEmittingService<FilteringIterableProviderEvents<R>>
+{
   #provider: IterableProviderFn<R, T>;
   #resolvePredicate: (context: T) => PredicateFn<R> | Promise<PredicateFn<R>>;
 
@@ -58,6 +76,8 @@ export class FilteringIterableProvider<R, T = void> implements IterableProvider<
    *   are given.
    */
   constructor(opts: FilteringIterableProviderOptions<R, T>) {
+    super();
+
     this.#provider = getComponent(opts.provider, 'values');
 
     if (opts.predicate !== undefined && opts.predicateProvider !== undefined) {
@@ -102,7 +122,11 @@ export class FilteringIterableProvider<R, T = void> implements IterableProvider<
 
     for await (const value of iterable) {
       if (await predicate(value)) {
+        this.emit('accepted', value);
+
         yield value;
+      } else {
+        this.emit('rejected', value);
       }
     }
   }

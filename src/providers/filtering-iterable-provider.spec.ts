@@ -337,4 +337,44 @@ describe('FilteringIterableProvider', function () {
       );
     });
   });
+
+  describe('events', function () {
+    it('should emit accepted or rejected for each tested value', async function () {
+      const provider = new FilteringIterableProvider<number>({
+        provider: () => [1, 2, 3, 4],
+        predicate: (value: number) => value % 2 === 0,
+      });
+      const events: [string, number][] = [];
+
+      provider.on('accepted', value => events.push(['accepted', value]));
+      provider.on('rejected', value => events.push(['rejected', value]));
+
+      await collect(provider.values());
+
+      expect(events).to.deep.equal([
+        ['rejected', 1],
+        ['accepted', 2],
+        ['rejected', 3],
+        ['accepted', 4],
+      ]);
+    });
+
+    it('should not emit when the predicate throws', async function () {
+      const provider = new FilteringIterableProvider<number>({
+        provider: () => [1],
+        predicate: () => {
+          throw new Error('predicate failed');
+        },
+      });
+      let emitted = false;
+
+      provider.on('accepted', () => (emitted = true));
+      provider.on('rejected', () => (emitted = true));
+
+      await expect(collect(provider.values())).to.be.rejectedWith(
+        'predicate failed',
+      );
+      expect(emitted).to.be.false;
+    });
+  });
 });
