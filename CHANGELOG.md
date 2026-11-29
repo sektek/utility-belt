@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.5](https://github.com/sektek/utility-belt/compare/v0.4.4...v0.4.5) (2026-11-29)
+
+### Features
+
+* **utility-belt:** add FilteringProvider ([#76](https://github.com/sektek/utility-belt/issues/76)) ([ed5e764](https://github.com/sektek/utility-belt/commit/ed5e7642fe3a7a3c861d4dec639625512aaec5fb))
+* **utility-belt:** emit accepted and rejected events from FilteringIterableProvider ([#75](https://github.com/sektek/utility-belt/issues/75)) ([7680ff2](https://github.com/sektek/utility-belt/commit/7680ff231e2790e6f66ea2f8cc366ba310301b35))
+
 ## [0.4.4](https://github.com/sektek/utility-belt/compare/v0.4.3...v0.4.4) (2026-11-25)
 
 ### Features
