@@ -70,10 +70,7 @@ export class ProcessingIterableProvider<I, O = I, T = void>
 
     this.#provider = getComponent(opts.provider, 'values');
     this.#processor = getComponent(opts.processor, 'process');
-    this.#errorHandler = getComponent(
-      opts.errorHandler ?? rethrow<I>(),
-      'handle',
-    );
+    this.#errorHandler = getComponent(opts.errorHandler ?? rethrow, 'handle');
   }
 
   /**
