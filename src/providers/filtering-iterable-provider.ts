@@ -97,10 +97,7 @@ export class FilteringIterableProvider<R, T = void>
     super();
 
     this.#provider = getComponent(opts.provider, 'values');
-    this.#errorHandler = getComponent(
-      opts.errorHandler ?? rethrow<R>(),
-      'handle',
-    );
+    this.#errorHandler = getComponent(opts.errorHandler ?? rethrow, 'handle');
 
     if (opts.predicate !== undefined && opts.predicateProvider !== undefined) {
       throw new Error('Only one of predicate or predicateProvider is allowed');
