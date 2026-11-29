@@ -40,4 +40,50 @@ describe('ProcessingProvider', function () {
 
     await expect(provider.get({ factor: 2 })).to.eventually.equal(25);
   });
+
+  describe('events', function () {
+    it('should emit processed with the input and output', async function () {
+      const provider = new ProcessingProvider<number, string>({
+        provider: () => 5,
+        processor: (input: number) => `n${input}`,
+      });
+      const calls: [number, string][] = [];
+
+      provider.on('processed', (input, output) => calls.push([input, output]));
+
+      await provider.get();
+
+      expect(calls).to.deep.equal([[5, 'n5']]);
+    });
+
+    it('should not emit processed when the provider throws', async function () {
+      const provider = new ProcessingProvider<number>({
+        provider: () => {
+          throw new Error('provider failed');
+        },
+        processor: (input: number) => input,
+      });
+      let emitted = false;
+
+      provider.on('processed', () => (emitted = true));
+
+      await expect(provider.get()).to.be.rejectedWith('provider failed');
+      expect(emitted).to.be.false;
+    });
+
+    it('should not emit processed when the processor throws', async function () {
+      const provider = new ProcessingProvider<number>({
+        provider: () => 1,
+        processor: () => {
+          throw new Error('processor failed');
+        },
+      });
+      let emitted = false;
+
+      provider.on('processed', () => (emitted = true));
+
+      await expect(provider.get()).to.be.rejectedWith('processor failed');
+      expect(emitted).to.be.false;
+    });
+  });
 });
