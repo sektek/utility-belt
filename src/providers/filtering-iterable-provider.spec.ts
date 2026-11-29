@@ -377,4 +377,110 @@ describe('FilteringIterableProvider', function () {
       expect(emitted).to.be.false;
     });
   });
+
+  describe('error handling', function () {
+    const throwOnTwo = (value: number) => {
+      if (value === 2) {
+        throw new Error('two failed');
+      }
+
+      return value % 2 === 1;
+    };
+
+    it('should emit error then reject by default', async function () {
+      const provider = new FilteringIterableProvider<number>({
+        provider: () => [1, 2, 3],
+        predicate: throwOnTwo,
+      });
+      const calls: [string, number][] = [];
+
+      provider.on('error', (error, value) =>
+        calls.push([error.message, value]),
+      );
+
+      await expect(collect(provider.values())).to.be.rejectedWith('two failed');
+      expect(calls).to.deep.equal([['two failed', 2]]);
+    });
+
+    it('should skip the value and continue when the handler returns', async function () {
+      const handled: [string, number | undefined][] = [];
+      const events: string[] = [];
+      const provider = new FilteringIterableProvider<number>({
+        provider: () => [1, 2, 3],
+        predicate: throwOnTwo,
+        errorHandler: (error, value) => {
+          handled.push([error.message, value]);
+        },
+      });
+
+      provider.on('accepted', value => events.push(`accepted ${value}`));
+      provider.on('rejected', value => events.push(`rejected ${value}`));
+
+      expect(await collect(provider.values())).to.deep.equal([1, 3]);
+      expect(handled).to.deep.equal([['two failed', 2]]);
+      expect(events).to.deep.equal(['accepted 1', 'accepted 3']);
+    });
+
+    it('should emit error before calling the handler', async function () {
+      const order: string[] = [];
+      const provider = new FilteringIterableProvider<number>({
+        provider: () => [2],
+        predicate: throwOnTwo,
+        errorHandler: () => {
+          order.push('handler');
+        },
+      });
+
+      provider.on('error', () => order.push('event'));
+
+      await collect(provider.values());
+
+      expect(order).to.deep.equal(['event', 'handler']);
+    });
+
+    it('should await an async handler', async function () {
+      let done = false;
+      const provider = new FilteringIterableProvider<number>({
+        provider: () => [2],
+        predicate: throwOnTwo,
+        errorHandler: async () => {
+          await new Promise(resolve => setTimeout(resolve, 5));
+          done = true;
+        },
+      });
+
+      await collect(provider.values());
+
+      expect(done).to.be.true;
+    });
+
+    it('should apply the handler with predicateProvider too', async function () {
+      const provider = new FilteringIterableProvider<number, { min: number }>({
+        provider: () => [1, 2, 3],
+        predicateProvider: () => throwOnTwo,
+        errorHandler: () => {},
+      });
+
+      expect(await collect(provider.values({ min: 0 }))).to.deep.equal([1, 3]);
+    });
+
+    it('should emit and handle non-Error throws as Errors', async function () {
+      const received: unknown[] = [];
+      const provider = new FilteringIterableProvider<number>({
+        provider: () => [1],
+        predicate: () => {
+          throw 'plain string';
+        },
+        errorHandler: error => {
+          received.push(error);
+        },
+      });
+
+      await collect(provider.values());
+
+      expect(received).to.have.length(1);
+      expect(received[0]).to.be.instanceOf(Error);
+      expect((received[0] as Error).cause).to.equal('plain string');
+    });
+  });
 });
