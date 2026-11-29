@@ -17,12 +17,17 @@ describe('RethrowErrorHandler', function () {
   });
 
   describe('rethrow', function () {
-    it('should return the same RethrowErrorHandler every call', function () {
-      const first = rethrow();
-      const second = rethrow();
+    it('should throw the error it is given', function () {
+      const error = new Error('boom');
+      let thrown: unknown;
 
-      expect(first).to.be.instanceOf(RethrowErrorHandler);
-      expect(second).to.equal(first);
+      try {
+        rethrow(error);
+      } catch (err) {
+        thrown = err;
+      }
+
+      expect(thrown).to.equal(error);
     });
   });
 });

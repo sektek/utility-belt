@@ -1,9 +1,20 @@
 import { ErrorHandler } from '../types/error-handler.js';
 
 /**
- * An {@link ErrorHandler} that throws the error it is given. It is the default
- * for components that accept an `errorHandler`, keeping errors fatal unless
- * the caller opts into something else.
+ * An error handler function that throws the error it is given. It is the
+ * default for components that accept an `errorHandler`, keeping errors fatal
+ * unless the caller opts into something else. Use it directly, as in
+ * `errorHandler: rethrow`.
+ *
+ * @param error - The error to throw.
+ * @throws {Error} Always throws `error`.
+ */
+export function rethrow(error: Error): never {
+  throw error;
+}
+
+/**
+ * An {@link ErrorHandler} that throws the error it is given.
  *
  * @template T - The type of the context passed along with the error.
  */
@@ -13,19 +24,6 @@ export class RethrowErrorHandler<T = void> implements ErrorHandler<T> {
    * @throws {Error} Always throws `error`.
    */
   handle(error: Error): void {
-    throw error;
+    rethrow(error);
   }
-}
-
-const RETHROW_ERROR_HANDLER = new RethrowErrorHandler<never>();
-
-/**
- * Returns the shared {@link RethrowErrorHandler}, for use as
- * `errorHandler: rethrow()`.
- *
- * @template T - The type of the context passed along with the error.
- * @returns The shared handler instance.
- */
-export function rethrow<T = void>(): RethrowErrorHandler<T> {
-  return RETHROW_ERROR_HANDLER as RethrowErrorHandler<T>;
 }
