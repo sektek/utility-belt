@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.8](https://github.com/sektek/utility-belt/compare/v0.4.7...v0.4.8) (2026-12-05)
+
+### Features
+
+* **utility-belt:** add IgnoreErrorHandler ([#78](https://github.com/sektek/utility-belt/issues/78)) ([7819ca2](https://github.com/sektek/utility-belt/commit/7819ca23c32db67310ad9491b2da1f3dd95f3b43))
+* **utility-belt:** add RethrowErrorHandler ([#77](https://github.com/sektek/utility-belt/issues/77)) ([3aea0b6](https://github.com/sektek/utility-belt/commit/3aea0b6a106d5992d7e3cb4816079008a011c0d8))
+
 ## [0.4.7](https://github.com/sektek/utility-belt/compare/v0.4.6...v0.4.7) (2026-11-29)
 
 ### Features
