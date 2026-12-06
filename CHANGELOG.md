@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.9](https://github.com/sektek/utility-belt/compare/v0.4.8...v0.4.9) (2026-12-06)
+
+### Features
+
+* **utility-belt:** handle predicate errors in FilteringIterableProvider ([#81](https://github.com/sektek/utility-belt/issues/81)) ([119d9db](https://github.com/sektek/utility-belt/commit/119d9dbe5aecd1c643aa5348064af08648437695))
+* **utility-belt:** handle processor errors in ProcessingIterableProvider ([#80](https://github.com/sektek/utility-belt/issues/80)) ([a25df21](https://github.com/sektek/utility-belt/commit/a25df213028f7b6da43d070a83c25217bfd6cc08))
+
 ## [0.4.8](https://github.com/sektek/utility-belt/compare/v0.4.7...v0.4.8) (2026-12-05)
 
 ### Features
