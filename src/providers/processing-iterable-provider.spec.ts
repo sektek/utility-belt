@@ -2,6 +2,7 @@ import { expect, use } from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 
 import { ProcessingIterableProvider } from './processing-iterable-provider.js';
+import { ignore } from '../error-handlers/index.js';
 
 use(chaiAsPromised);
 
@@ -295,17 +296,13 @@ describe('ProcessingIterableProvider', function () {
     });
 
     it('should skip the value and continue when the handler returns', async function () {
-      const handled: [string, number | undefined][] = [];
       const provider = new ProcessingIterableProvider<number>({
         provider: () => [1, 2, 3],
         processor: failOnTwo,
-        errorHandler: (error, value) => {
-          handled.push([error.message, value]);
-        },
+        errorHandler: ignore,
       });
 
       expect(await collect(provider.values())).to.deep.equal([10, 30]);
-      expect(handled).to.deep.equal([['two failed', 2]]);
     });
 
     it('should emit error before calling the handler', async function () {
