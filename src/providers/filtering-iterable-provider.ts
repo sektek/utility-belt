@@ -1,6 +1,10 @@
 import { EventEmitter } from 'eventemitter3';
 
 import {
+  ErrorHandlerComponent,
+  ErrorHandlerFn,
+} from '../types/error-handler.js';
+import {
   IterableProvider,
   IterableProviderComponent,
   IterableProviderFn,
@@ -9,6 +13,8 @@ import { PredicateComponent, PredicateFn } from '../types/predicate.js';
 import { ProviderComponent, ProviderFn } from '../types/provider.js';
 import { EventEmittingService } from '../types/event-emitting-service.js';
 import { getComponent } from '../get-component.js';
+import { rethrow } from '../error-handlers/rethrow-error-handler.js';
+import { toError } from '../errors/to-error.js';
 
 /**
  * Options for a {@link FilteringIterableProvider}. Exactly one of `predicate`
@@ -21,6 +27,13 @@ import { getComponent } from '../get-component.js';
 export type FilteringIterableProviderOptions<R, T = void> = {
   /** The IterableProvider whose values are filtered. */
   provider: IterableProviderComponent<R, T>;
+  /**
+   * Called with the error and the tested value when the predicate throws,
+   * after `error` is emitted. If it returns, the value is skipped, neither
+   * accepted nor rejected, and iteration continues. Defaults to rethrowing
+   * the error.
+   */
+  errorHandler?: ErrorHandlerComponent<R>;
 } & (
   | {
       /** The Predicate every value must satisfy to be provided. */
@@ -47,6 +60,8 @@ export type FilteringIterableProviderEvents<R> = {
   accepted: (value: R) => void;
   /** Emitted with each value that does not satisfy the predicate. */
   rejected: (value: R) => void;
+  /** Emitted when the predicate throws for a value, before the handler runs. */
+  error: ErrorHandlerFn<R>;
 };
 
 /**
@@ -54,7 +69,9 @@ export type FilteringIterableProviderEvents<R> = {
  * Only the values of the wrapped provider's iterable that satisfy the
  * Predicate are provided. Values are tested lazily and in order. The
  * Predicate is either fixed or provided per call from the context. Emits
- * `accepted` or `rejected` with each value tested.
+ * `accepted` or `rejected` with each value tested. When the Predicate throws,
+ * `error` is emitted with the error and the tested value, then the
+ * `errorHandler` is called.
  *
  * @template R - The type of the values provided by the wrapped provider.
  * @template T - The type of the context used by the wrapped provider and the
@@ -67,6 +84,7 @@ export class FilteringIterableProvider<R, T = void>
     EventEmittingService<FilteringIterableProviderEvents<R>>
 {
   #provider: IterableProviderFn<R, T>;
+  #errorHandler: ErrorHandlerFn<R>;
   #resolvePredicate: (context: T) => PredicateFn<R> | Promise<PredicateFn<R>>;
 
   /**
@@ -79,6 +97,7 @@ export class FilteringIterableProvider<R, T = void>
     super();
 
     this.#provider = getComponent(opts.provider, 'values');
+    this.#errorHandler = getComponent(opts.errorHandler ?? rethrow, 'handle');
 
     if (opts.predicate !== undefined && opts.predicateProvider !== undefined) {
       throw new Error('Only one of predicate or predicateProvider is allowed');
@@ -109,8 +128,10 @@ export class FilteringIterableProvider<R, T = void>
    * Provides the values of the wrapped provider that satisfy the predicate.
    * Nothing is requested from the wrapped provider or tested until the
    * returned iterable is consumed. The predicate is resolved once per call.
-   * Errors from the provider, the predicate provider or the predicate reject
-   * the iteration and end it.
+   * Errors from the provider or the predicate provider reject the iteration
+   * and end it. An error from the predicate is emitted as `error` and passed
+   * to the `errorHandler`: if the handler throws, the iteration rejects and
+   * ends; if it returns, the value is skipped.
    *
    * @param context - The context passed to the wrapped provider and the
    *   predicate provider.
@@ -121,7 +142,20 @@ export class FilteringIterableProvider<R, T = void>
     const iterable = await this.#provider(context);
 
     for await (const value of iterable) {
-      if (await predicate(value)) {
+      let accepted: boolean;
+
+      try {
+        accepted = await predicate(value);
+      } catch (thrown) {
+        const error = toError(thrown);
+
+        this.emit('error', error, value);
+        await this.#errorHandler(error, value);
+
+        continue;
+      }
+
+      if (accepted) {
         this.emit('accepted', value);
 
         yield value;
