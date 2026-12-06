@@ -126,6 +126,9 @@ Utility Belt favors explicit contracts and small independently useful pieces. Co
 
 See the [API and behavior reference](docs/reference.md) for detailed contracts, options, defaults, error semantics, examples, and the export catalog. [Synaptik](https://github.com/sektek/synaptik) builds on some of these shared abstractions, but Utility Belt can be used independently.
 
+See the [decision records](docs/decisions/README.md) for architectural and
+engineering decisions specific to Utility Belt.
+
 ## License
 
 MIT
