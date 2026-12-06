@@ -5,6 +5,7 @@ import {
   FilteringIterableProvider,
   FilteringIterableProviderOptions,
 } from './filtering-iterable-provider.js';
+import { ignore } from '../error-handlers/index.js';
 
 use(chaiAsPromised);
 
@@ -458,7 +459,7 @@ describe('FilteringIterableProvider', function () {
       const provider = new FilteringIterableProvider<number, { min: number }>({
         provider: () => [1, 2, 3],
         predicateProvider: () => throwOnTwo,
-        errorHandler: () => {},
+        errorHandler: ignore,
       });
 
       expect(await collect(provider.values({ min: 0 }))).to.deep.equal([1, 3]);
