@@ -7,6 +7,7 @@ decisions and record conventions.
 
 - [0001](0001-component-abstraction.md): Component Abstraction (ADR).
 - [0002](0002-event-emitter3-for-component-event-emission.md): EventEmitter3 for Component Event Emission (EDR).
+- [0003](0003-component-lifecycle.md): Component Lifecycle (ADR).
 
 ## Propose a decision
 
