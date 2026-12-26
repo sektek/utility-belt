@@ -56,11 +56,30 @@ export type ProcessingIterableProviderEvents<I, O = I> = {
  * @template T - The type of the context used by the wrapped provider.
  */
 export class ProcessingIterableProvider<I, O = I, T = void>
-  extends EventEmitter
+  extends EventEmitter<ProcessingIterableProviderEvents<I, O>>
   implements
     IterableProvider<O, T>,
     EventEmittingService<ProcessingIterableProviderEvents<I, O>>
 {
+  declare on: (<E extends keyof ProcessingIterableProviderEvents<I, O>>(
+    event: E,
+    listener: ProcessingIterableProviderEvents<I, O>[E],
+    context?: unknown,
+  ) => this) &
+    (<E extends keyof ProcessingIterableProviderEvents<I, O>>(
+      event: E,
+      listener: EventEmitter.EventListener<
+        ProcessingIterableProviderEvents<I, O>,
+        E
+      >,
+      context?: unknown,
+    ) => this);
+
+  declare emit: EventEmittingService<
+    ProcessingIterableProviderEvents<I, O>
+  >['emit'] &
+    EventEmitter<ProcessingIterableProviderEvents<I, O>>['emit'];
+
   #provider: IterableProviderFn<I, T>;
   #processor: ProcessorFn<I, O>;
   #errorHandler: ErrorHandlerFn<I>;
