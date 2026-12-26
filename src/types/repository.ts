@@ -9,7 +9,7 @@ import { PredicateFn } from './predicate.js';
  * @template T - The type of the entity stored in the repository.
  * @template K - The type of the key used to access the repository. Defaults to string.
  */
-export type Repository<T, K = string> = {
+export interface Repository<T, K = string> {
   /**
    * Retrieves an entity from the repository by its key.
    *
@@ -53,4 +53,4 @@ export type Repository<T, K = string> = {
    * @returns A promise that resolves to true if the entity exists, false otherwise.
    */
   includes: PredicateFn<T>;
-};
+}
