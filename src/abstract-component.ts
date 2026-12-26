@@ -17,7 +17,7 @@ const generateName = (prefix: string): string => {
  * @template T - The type of object passed to the logger provider's `get()`
  *               method. Defaults to `void`.
  */
-export type ComponentOptions<T = void> = {
+export interface ComponentOptions<T = void> {
   /** Logger provider used to create loggers for this component. Defaults to {@link NullLoggerProvider}. */
   loggerProvider?: LoggerProvider<T>;
   /**
@@ -25,7 +25,7 @@ export type ComponentOptions<T = void> = {
    * auto-generated as `ClassName#N` where N increments per class.
    */
   name?: string;
-};
+}
 
 /**
  * Base class for named, logger-aware components.
