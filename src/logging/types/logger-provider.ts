@@ -5,12 +5,17 @@ import {
   SyncProviderFn,
 } from '../../types/sync-provider.js';
 
-export type LoggerProviderOptions<T = void> = {
+/**
+ * Context settings shared by logger providers.
+ *
+ * @template T - Input passed to each context provider.
+ */
+export interface LoggerProviderOptions<T = void> {
   /* The context to use for this provider. */
   context?: LoggerContext;
   /* The context providers to use for this provider. */
   contextProviders?: LoggerContextProviderComponent<T>[];
-};
+}
 
 export type LoggerContextProviderFn<T = void> = SyncProviderFn<
   LoggerContext,
