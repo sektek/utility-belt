@@ -1,7 +1,7 @@
 /**
  * Options for components that can be stopped.
  */
-export type StoppableOptions = {
+export interface StoppableOptions {
   /**
    * Maximum time in milliseconds each individual service is allowed to take
    * to complete its `stop()` call. Rejects with an error if any single
@@ -9,4 +9,4 @@ export type StoppableOptions = {
    * Defaults to `Infinity` (no timeout).
    */
   maxStopWaitMs?: number;
-};
+}
