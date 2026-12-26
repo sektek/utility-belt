@@ -33,15 +33,15 @@ export type DelegatingProviderOptions<R, T = void> = {
  * @template T - The type of the argument passed to the provider.
  */
 export class DelegatingProvider<R, T = void> extends FallbackProvider<R, T> {
-  constructor(options: DelegatingProviderOptions<R, T>) {
+  constructor(opts: DelegatingProviderOptions<R, T>) {
     const delegatingOptionalProvider = new DelegatingOptionalProvider<R, T>({
-      selector: options.selector,
-      delegates: options.delegates,
+      selector: opts.selector,
+      delegates: opts.delegates,
     });
 
     super({
       provider: delegatingOptionalProvider,
-      defaultValueProvider: options.default,
+      defaultValueProvider: opts.default,
     });
   }
 }
