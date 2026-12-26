@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.10](https://github.com/sektek/utility-belt/compare/v0.4.9...v0.4.10) (2026-12-26)
+
+### Features
+
+* **repository:** support declaration merging for Repository ([#88](https://github.com/sektek/utility-belt/issues/88)) ([981d6e2](https://github.com/sektek/utility-belt/commit/981d6e29e8d7299c868b575476d6584808a65b42))
+
 ## [0.4.9](https://github.com/sektek/utility-belt/compare/v0.4.8...v0.4.9) (2026-12-06)
 
 ### Features
