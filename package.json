@@ -1,6 +1,6 @@
 {
   "name": "@sektek/utility-belt",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "General utility functions for @sektek projects",
   "author": "Edward Kelly <eddie@sektek.net>",
   "repository": {

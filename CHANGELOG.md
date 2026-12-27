@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/sektek/utility-belt/compare/v0.5.0...v0.6.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* **typed-event-emitter:** eventNames() includes emittedEvent:error in its return type. Widen explicitly typed arrays or filter the diagnostic name to retain a subclass-only array.
+
+* refactor(typed-event-emitter): rely on toError for listener failures
+
+### Bug Fixes
+
+* **to-error:** preserve causes that cannot be converted to strings ([#107](https://github.com/sektek/utility-belt/issues/107)) ([27827c0](https://github.com/sektek/utility-belt/commit/27827c0541b3be1725689bae8a5a2bc98108952a))
+* **typed-event-emitter:** contain synchronous listener failures ([#104](https://github.com/sektek/utility-belt/issues/104)) ([03662c9](https://github.com/sektek/utility-belt/commit/03662c958c622ce1a7f842be34a88c8193d08028))
+* **typed-event-emitter:** report rejected listener promises ([#105](https://github.com/sektek/utility-belt/issues/105)) ([a225d37](https://github.com/sektek/utility-belt/commit/a225d37b0b5a1750ab6c983541fc35ccd2dd2d32))
+
 ## [0.5.0](https://github.com/sektek/utility-belt/compare/v0.4.10...v0.5.0) (2026-12-27)
 
 ### ⚠ BREAKING CHANGES
