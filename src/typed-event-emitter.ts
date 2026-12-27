@@ -80,7 +80,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
    * @param event - The original event.
    * @param thrown - The listener failure.
    */
-  protected reportEmittedEventError(
+  private reportEmittedEventError(
     event: string | symbol,
     thrown: unknown,
   ): void {
@@ -93,7 +93,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
       error = new Error('Event listener threw', { cause: thrown });
     }
 
-    this.#handleEmittedEventError(error, event);
+    this.handleEmittedEventError(error, event);
 
     try {
       super.emit('emittedEvent:error', error, event);
@@ -102,7 +102,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
     }
   }
 
-  async #handleEmittedEventError(
+  private async handleEmittedEventError(
     error: Error,
     event: string | symbol,
   ): Promise<void> {
@@ -122,6 +122,11 @@ export abstract class TypedEventEmitter extends EventEmitter {
     event?: keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
   ) => this;
 
+  /**
+   * Lists registered event names, including the shared `emittedEvent:error`.
+   * Use the inferred return type to include diagnostics, or filter out that
+   * event to recover a list limited to the subclass event names.
+   */
   declare eventNames: () => Array<
     keyof WithSharedEvents<this[typeof EMITTED_EVENTS]> & (string | symbol)
   >;

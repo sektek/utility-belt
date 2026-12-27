@@ -70,6 +70,14 @@ checkDiagnosticTypes(counter => {
     error,
     event,
   ]);
+  const names: ('changed' | 'emittedEvent:error')[] = counter.eventNames();
+  const subclassNames: 'changed'[] = names.filter(
+    name => name !== 'emittedEvent:error',
+  );
+  for (const name of subclassNames) counter.emit(name, 1);
+  // @ts-expect-error The event list may include a diagnostic name.
+  const subclassOnly: 'changed'[] = counter.eventNames();
+  expect(subclassOnly).to.be.an('array');
   counter.emit('changed', 1);
   // @ts-expect-error The subclass payload must remain typed.
   counter.emit('changed', '1');
