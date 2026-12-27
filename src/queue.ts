@@ -1,5 +1,3 @@
-import { EventEmitter } from 'eventemitter3';
-
 import {
   Collector,
   EventEmittingService,
@@ -8,6 +6,10 @@ import {
   SERVICE_STOP_ERROR,
   ServiceEvents,
 } from './types/index.js';
+import {
+  type EMITTED_EVENTS,
+  TypedEventEmitter,
+} from './typed-event-emitter.js';
 
 export type QueueOptions = {
   /**
@@ -59,9 +61,11 @@ type Node<T> = { value: T; next: Node<T> | null };
  * @template T - The type of items held by the queue.
  */
 export class Queue<T>
-  extends EventEmitter
+  extends TypedEventEmitter
   implements Collector<T>, AsyncIterable<T>, EventEmittingService<ServiceEvents>
 {
+  declare readonly [EMITTED_EVENTS]: ServiceEvents;
+
   #head: Node<T> | null = null;
   #tail: Node<T> | null = null;
   #size: number = 0;
