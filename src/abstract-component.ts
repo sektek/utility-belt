@@ -1,6 +1,5 @@
-import { EventEmitter } from 'eventemitter3';
-
 import { LoggerProvider, NullLoggerProvider } from './logging/index.js';
+import { TypedEventEmitter } from './typed-event-emitter.js';
 
 const COMPONENT_NAME_IDS = new Map<string, number>();
 
@@ -41,7 +40,7 @@ export interface ComponentOptions<T = void> {
  * @template T - The type of object passed to {@link AbstractComponent.logger}
  *               and forwarded to the logger provider. Defaults to `void`.
  */
-export abstract class AbstractComponent<T = void> extends EventEmitter {
+export abstract class AbstractComponent<T = void> extends TypedEventEmitter {
   #name: string;
   #loggerProvider: LoggerProvider<T>;
 
