@@ -12,6 +12,7 @@ import {
   SERVICE_STOP_ERROR,
 } from './types/index.js';
 import { ProcessManager } from './process-manager.js';
+import { noOp } from './no-op.js';
 
 use(chaiAsPromised);
 use(sinonChai);
@@ -21,6 +22,19 @@ class ConcreteService extends AbstractService {
     super(opts);
   }
 }
+
+const checkTypes: (check: (emitter: ConcreteService) => void) => void = noOp;
+
+checkTypes(emitter => {
+  emitter.emit(SERVICE_STARTED);
+  emitter.emit(SERVICE_STOPPED);
+  emitter.on(SERVICE_START_ERROR, error => error.message);
+  emitter.on(SERVICE_STOP_ERROR, error => error.message);
+  // @ts-expect-error Success carries no payload.
+  emitter.emit(SERVICE_STARTED, new Error());
+  // @ts-expect-error Failure requires an Error.
+  emitter.emit(SERVICE_STOP_ERROR);
+});
 
 describe('AbstractService', function () {
   let manager: ProcessManager;
