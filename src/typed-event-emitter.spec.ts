@@ -180,6 +180,97 @@ describe('TypedEventEmitter', function () {
   it('contains promise rejections from the reporting handler', async function () {
     await checkReportingFailure('rejects');
   });
+
+  describe('listener promise rejections', function () {
+    it('reports async functions, promises, and thenables after synchronous dispatch', async function () {
+      const counter = new TestCounter();
+      const diagnostic = sinon.spy();
+      const handler = sinon.spy();
+      const later = sinon.spy();
+      const failure = new Error('async listener failed');
+      counter.emittedEventErrorHandler = handler;
+      counter.on('emittedEvent:error', diagnostic);
+      counter.on('changed', async () => {
+        throw failure;
+      });
+      counter.addListener('changed', () => Promise.reject('promise failed'));
+      counter.once('changed', () => ({
+        then(_resolve: unknown, reject: (reason: unknown) => void) {
+          reject('thenable failed');
+        },
+      }));
+      counter.on('changed', () => Promise.resolve('fulfilled'));
+      counter.on('changed', later);
+
+      expect(counter.emit('changed', 3)).to.be.true;
+      expect(later.calledOnceWithExactly(3)).to.be.true;
+      expect(diagnostic.called).to.be.false;
+      await setImmediate();
+
+      expect(diagnostic.callCount).to.equal(3);
+      expect(handler.args).to.deep.equal(diagnostic.args);
+      expect(
+        diagnostic.args.map(([error, event]) => [error.message, event]),
+      ).to.have.deep.members([
+        ['async listener failed', 'changed'],
+        ['promise failed', 'changed'],
+        ['thenable failed', 'changed'],
+      ]);
+      expect(diagnostic.firstCall.args[0]).to.equal(failure);
+      expect(counter.listenerCount('changed')).to.equal(4);
+    });
+
+    it('contains rejection from a diagnostic listener', async function () {
+      const counter = new TestCounter();
+      const handler = sinon.spy();
+      const diagnostic = sinon.stub().rejects(new Error('diagnostic failed'));
+      counter.emittedEventErrorHandler = handler;
+      counter.on('emittedEvent:error', diagnostic);
+      counter.on('changed', () => Promise.reject(new Error('listener failed')));
+
+      counter.emit('changed', 1);
+      await setImmediate();
+
+      expect(diagnostic.calledOnce).to.be.true;
+      expect(handler.calledOnce).to.be.true;
+    });
+
+    it('preserves callback identity and removal with duplicate contexts and once registrations', async function () {
+      const counter = new TestCounter();
+      const first = {};
+      const second = {};
+      const callback = sinon.stub().resolves();
+      expect(counter.on('changed', callback, first)).to.equal(counter);
+      expect(counter.addListener('changed', callback, second)).to.equal(
+        counter,
+      );
+      expect(counter.once('changed', callback, second)).to.equal(counter);
+      expect(counter.listeners('changed')).to.deep.equal([
+        callback,
+        callback,
+        callback,
+      ]);
+
+      expect(counter.off('changed', callback, second, true)).to.equal(counter);
+      expect(counter.listeners('changed')).to.deep.equal([callback, callback]);
+      counter.once('changed', callback, second);
+      counter.emit('changed', 1);
+      await setImmediate();
+
+      expect(callback.callCount).to.equal(3);
+      expect(callback.thisValues).to.deep.equal([first, second, second]);
+      expect(counter.listeners('changed')).to.deep.equal([callback, callback]);
+      expect(counter.removeListener('changed', callback, first)).to.equal(
+        counter,
+      );
+      expect(counter.listeners('changed')).to.deep.equal([callback]);
+      counter.removeAllListeners('changed');
+      expect(counter.listeners('changed')).to.be.empty;
+      counter.addListener('changed', callback);
+      counter.removeAllListeners();
+      expect(counter.emit('changed', 2)).to.be.false;
+    });
+  });
 });
 
 async function checkReportingFailure(mode: 'throws' | 'rejects') {

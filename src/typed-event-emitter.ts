@@ -15,19 +15,6 @@ export type EmittedEventErrorHandler = (
   event: string | symbol,
 ) => unknown;
 
-type Subscribe<M extends EventMap, Self> = <E extends keyof M>(
-  event: E,
-  listener: M[E],
-  context?: unknown,
-) => Self;
-
-type Unsubscribe<M extends EventMap, Self> = <E extends keyof M>(
-  event: E,
-  listener?: M[E],
-  context?: unknown,
-  once?: boolean,
-) => Self;
-
 /** Type-only property key for declaring a component's event signatures. */
 export declare const EMITTED_EVENTS: unique symbol;
 
@@ -35,6 +22,8 @@ export declare const EMITTED_EVENTS: unique symbol;
  * An EventEmitter3 emitter whose subclasses can specialize their event map.
  * Import EMITTED_EVENTS as a type and declare the map without creating a runtime field.
  * Intersect with the parent map when adding events in a derived class.
+ * Listener return values are observed for promise rejections. Rejections are
+ * reported asynchronously without delaying emit or subsequent listeners.
  *
  * @example
  * ```ts
@@ -49,12 +38,38 @@ export abstract class TypedEventEmitter extends EventEmitter {
   /** Optional callback for listener failures, called before the diagnostic event. */
   emittedEventErrorHandler?: EmittedEventErrorHandler;
 
-  declare on: Subscribe<WithSharedEvents<this[typeof EMITTED_EVENTS]>, this>;
-  declare once: Subscribe<WithSharedEvents<this[typeof EMITTED_EVENTS]>, this>;
-  declare addListener: Subscribe<
-    WithSharedEvents<this[typeof EMITTED_EVENTS]>,
-    this
-  >;
+  #originalListeners = new WeakMap<
+    EventEmitter.ListenerFn,
+    EventEmitter.ListenerFn
+  >();
+
+  override on<E extends keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>>(
+    event: E,
+    listener: WithSharedEvents<this[typeof EMITTED_EVENTS]>[E],
+    context?: unknown,
+  ): this;
+  override on(
+    event: string | symbol,
+    listener: EventEmitter.ListenerFn,
+    context?: unknown,
+  ): this {
+    return super.on(event, this.#wrapListener(event, listener), context);
+  }
+
+  override addListener = this.on;
+
+  override once<E extends keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>>(
+    event: E,
+    listener: WithSharedEvents<this[typeof EMITTED_EVENTS]>[E],
+    context?: unknown,
+  ): this;
+  override once(
+    event: string | symbol,
+    listener: EventEmitter.ListenerFn,
+    context?: unknown,
+  ): this {
+    return super.once(event, this.#wrapListener(event, listener), context);
+  }
 
   /**
    * Dispatches synchronously. A thrown listener stops the current dispatch
@@ -107,11 +122,27 @@ export abstract class TypedEventEmitter extends EventEmitter {
     }
   }
 
-  declare off: Unsubscribe<WithSharedEvents<this[typeof EMITTED_EVENTS]>, this>;
-  declare removeListener: Unsubscribe<
-    WithSharedEvents<this[typeof EMITTED_EVENTS]>,
-    this
-  >;
+  override removeListener<
+    E extends keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
+  >(
+    event: E,
+    listener?: WithSharedEvents<this[typeof EMITTED_EVENTS]>[E],
+    context?: unknown,
+    once?: boolean,
+  ): this;
+  override removeListener(
+    event: string | symbol,
+    listener?: EventEmitter.ListenerFn,
+    context?: unknown,
+    once?: boolean,
+  ): this {
+    // EventEmitter3 passes the registered wrapper when it removes a once listener.
+    const wrapped = listener && this.#findWrapper(event, listener);
+    return super.removeListener(event, wrapped ?? listener, context, once);
+  }
+
+  override off = this.removeListener;
+
   declare removeAllListeners: (
     event?: keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
   ) => this;
@@ -124,11 +155,60 @@ export abstract class TypedEventEmitter extends EventEmitter {
   declare eventNames: () => Array<
     keyof WithSharedEvents<this[typeof EMITTED_EVENTS]> & (string | symbol)
   >;
-  declare listeners: <
+  override listeners<
     E extends keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
-  >(
-    event: E,
-  ) => Array<WithSharedEvents<this[typeof EMITTED_EVENTS]>[E]>;
+  >(event: E): Array<WithSharedEvents<this[typeof EMITTED_EVENTS]>[E]>;
+  override listeners(event: string | symbol): EventEmitter.ListenerFn[] {
+    return super
+      .listeners(event)
+      .map(listener => this.#originalListeners.get(listener) ?? listener);
+  }
+
+  #findWrapper(
+    event: string | symbol,
+    original: EventEmitter.ListenerFn,
+  ): EventEmitter.ListenerFn | undefined {
+    return super
+      .listeners(event)
+      .find(listener => this.#originalListeners.get(listener) === original);
+  }
+
+  #wrapListener(
+    event: string | symbol,
+    listener: EventEmitter.ListenerFn,
+  ): EventEmitter.ListenerFn {
+    if (typeof listener !== 'function') return listener;
+
+    // Sharing the wrapper preserves removal by callback across duplicate registrations.
+    const existing = this.#findWrapper(event, listener);
+    if (existing) return existing;
+
+    const observe = (result: object) =>
+      this.#observeListenerResult(event, result);
+    const wrapped = function (this: unknown, ...args: unknown[]) {
+      const result: unknown = listener.apply(this, args);
+      if (
+        (typeof result === 'object' && result !== null) ||
+        typeof result === 'function'
+      ) {
+        observe(result);
+      }
+    };
+    this.#originalListeners.set(wrapped, listener);
+    return wrapped;
+  }
+
+  async #observeListenerResult(
+    event: string | symbol,
+    result: object,
+  ): Promise<void> {
+    try {
+      await result;
+    } catch (error) {
+      this.reportEmittedEventError(event, error);
+    }
+  }
+
   declare listenerCount: (
     event: keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
   ) => number;
