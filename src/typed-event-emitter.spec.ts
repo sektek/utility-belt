@@ -158,6 +158,21 @@ describe('TypedEventEmitter', function () {
     expect(later.called).to.be.false;
   });
 
+  it('reports a thrown value that cannot be converted to a string', function () {
+    const counter = new TestCounter();
+    const thrown = Object.create(null);
+    const diagnostic = sinon.spy();
+    counter.on('emittedEvent:error', diagnostic);
+    counter.on('changed', () => {
+      throw thrown;
+    });
+
+    expect(counter.emit('changed', 1)).to.be.true;
+    expect(diagnostic.calledOnce).to.be.true;
+    expect(diagnostic.firstCall.args[0]).to.be.instanceOf(Error);
+    expect(diagnostic.firstCall.args[0].cause).to.equal(thrown);
+  });
+
   it('contains synchronous failures from the reporting handler', async function () {
     await checkReportingFailure('throws');
   });

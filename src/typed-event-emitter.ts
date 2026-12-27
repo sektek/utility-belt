@@ -86,13 +86,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
   ): void {
     if (event === 'emittedEvent:error') return;
 
-    let error: Error;
-    try {
-      error = toError(thrown);
-    } catch {
-      error = new Error('Event listener threw', { cause: thrown });
-    }
-
+    const error = toError(thrown);
     this.handleEmittedEventError(error, event);
 
     try {
