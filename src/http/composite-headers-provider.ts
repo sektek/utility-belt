@@ -1,3 +1,5 @@
+import { HeadersInit } from 'undici-types';
+
 import {
   HeadersProvider,
   HeadersProviderComponent,
@@ -29,32 +31,42 @@ export class CompositeHeadersProvider<T = void> implements HeadersProvider<T> {
     const headers = new Headers();
 
     await Promise.all(
-      this.#providers.map(async provider => {
-        const providerHeaders = await provider(arg);
-        if (!providerHeaders) {
-          return;
-        }
-
-        if (providerHeaders instanceof Headers) {
-          providerHeaders.forEach((value, name) => {
-            headers.set(name, value);
-          });
-        } else if (Array.isArray(providerHeaders)) {
-          providerHeaders.forEach(([name, value]) => {
-            headers.set(name, value);
-          });
-        } else {
-          Object.entries(providerHeaders).forEach(([name, value]) => {
-            if (Array.isArray(value)) {
-              value.forEach(v => headers.append(name, v));
-              return;
-            }
-            headers.set(name, value as string);
-          });
-        }
-      }),
+      this.#providers.map(provider =>
+        this.mergeFromProvider(headers, provider, arg),
+      ),
     );
 
     return headers;
+  }
+
+  private async mergeFromProvider(
+    headers: Headers,
+    provider: HeadersProviderFn<T>,
+    arg: T,
+  ): Promise<void> {
+    const providerHeaders = await provider(arg);
+    if (providerHeaders) {
+      mergeHeaders(headers, providerHeaders);
+    }
+  }
+}
+
+function mergeHeaders(headers: Headers, providerHeaders: HeadersInit): void {
+  if (providerHeaders instanceof Headers) {
+    providerHeaders.forEach((value, name) => headers.set(name, value));
+    return;
+  }
+
+  if (Array.isArray(providerHeaders)) {
+    providerHeaders.forEach(([name, value]) => headers.set(name, value));
+    return;
+  }
+
+  for (const [name, value] of Object.entries(providerHeaders)) {
+    if (Array.isArray(value)) {
+      value.forEach(entry => headers.append(name, entry));
+    } else {
+      headers.set(name, value);
+    }
   }
 }
