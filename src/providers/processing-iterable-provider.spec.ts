@@ -3,6 +3,7 @@ import chaiAsPromised from 'chai-as-promised';
 
 import { ProcessingIterableProvider } from './processing-iterable-provider.js';
 import { ignore } from '../error-handlers/index.js';
+import { noOp } from '../no-op.js';
 
 use(chaiAsPromised);
 
@@ -15,6 +16,28 @@ async function collect<R>(iterable: AsyncIterable<R>): Promise<R[]> {
 
   return result;
 }
+
+const checkTypes: (
+  check: (provider: ProcessingIterableProvider<string, number>) => void,
+) => void = noOp;
+
+checkTypes(provider => {
+  provider.emit('processed', '42', 42);
+  provider
+    .on('processed', (input, output) => input.toUpperCase() + output.toFixed())
+    .values();
+  provider
+    .on('error', (error, input) => input?.toUpperCase() ?? error.message)
+    .values();
+  // @ts-expect-error Unknown event name.
+  provider.on('procesed', () => {});
+  // @ts-expect-error Input must precede output.
+  provider.emit('processed', 42, '42');
+  // @ts-expect-error The first argument must be an Error.
+  provider.emit('error', 'invalid');
+  // @ts-expect-error Context must match the input type.
+  provider.emit('error', new Error(), 42);
+});
 
 describe('ProcessingIterableProvider', function () {
   it('should process values of a sync iterable', async function () {
@@ -218,6 +241,24 @@ describe('ProcessingIterableProvider', function () {
   });
 
   describe('events', function () {
+    it('should accept typed emissions with optional error context', function () {
+      const provider = new ProcessingIterableProvider<string, number>({
+        provider: () => ['42'],
+        processor: input => Number(input),
+      });
+      const failure = new Error('invalid input');
+      const calls: [Error, string?][] = [];
+
+      provider.on('error', (error, value) => calls.push([error, value]));
+      provider.emit('error', failure);
+      provider.emit('error', failure, 'invalid');
+
+      expect(calls).to.deep.equal([
+        [failure, undefined],
+        [failure, 'invalid'],
+      ]);
+    });
+
     it('should emit processed per consumed value, in order', async function () {
       const provider = new ProcessingIterableProvider<number, string>({
         provider: () => [1, 2],
@@ -285,7 +326,7 @@ describe('ProcessingIterableProvider', function () {
         provider: () => [1, 2, 3],
         processor: failOnTwo,
       });
-      const calls: [string, number][] = [];
+      const calls: [string, number?][] = [];
 
       provider.on('error', (error, value) =>
         calls.push([error.message, value]),
