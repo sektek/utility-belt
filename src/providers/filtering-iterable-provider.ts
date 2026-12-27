@@ -1,5 +1,7 @@
-import { EventEmitter } from 'eventemitter3';
-
+import {
+  type EMITTED_EVENTS,
+  TypedEventEmitter,
+} from '../typed-event-emitter.js';
 import {
   ErrorHandlerComponent,
   ErrorHandlerFn,
@@ -78,11 +80,13 @@ export type FilteringIterableProviderEvents<R> = {
  *   predicate provider.
  */
 export class FilteringIterableProvider<R, T = void>
-  extends EventEmitter
+  extends TypedEventEmitter
   implements
     IterableProvider<R, T>,
     EventEmittingService<FilteringIterableProviderEvents<R>>
 {
+  declare readonly [EMITTED_EVENTS]: FilteringIterableProviderEvents<R>;
+
   #provider: IterableProviderFn<R, T>;
   #errorHandler: ErrorHandlerFn<R>;
   #resolvePredicate: (context: T) => PredicateFn<R> | Promise<PredicateFn<R>>;
