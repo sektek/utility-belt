@@ -30,12 +30,16 @@ export type CancellableSleep = Promise<void> & {
  */
 export const sleep = (ms: number): CancellableSleep => {
   let cancel!: () => void;
-  const promise = new Promise<void>(resolve => {
+  const promise = new Promise<void>(schedule);
+  return Object.assign(promise, { cancel });
+
+  function schedule(resolve: () => void): void {
     const timer = setTimeout(resolve, ms);
-    cancel = () => {
+    cancel = cancelSleep;
+
+    function cancelSleep(): void {
       clearTimeout(timer);
       resolve();
-    };
-  });
-  return Object.assign(promise, { cancel });
+    }
+  }
 };

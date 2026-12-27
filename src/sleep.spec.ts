@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import sinon from 'sinon';
 
 import { sleep } from './sleep.js';
 
@@ -30,5 +31,30 @@ describe('sleep', function () {
     nap.cancel();
     await nap;
     expect(Date.now() - start).to.be.lessThan(500);
+  });
+
+  describe('timer cleanup', function () {
+    for (const cancelEarly of [true, false]) {
+      it(`leaves no timer after ${cancelEarly ? 'cancellation' : 'expiry'}`, async function () {
+        const clock = sinon.useFakeTimers({
+          toFake: ['setTimeout', 'clearTimeout'],
+        });
+        try {
+          const nap = sleep(100);
+          expect(clock.countTimers()).to.equal(1);
+
+          if (cancelEarly) {
+            nap.cancel();
+          } else {
+            await clock.tickAsync(100);
+          }
+          await nap;
+          nap.cancel();
+          expect(clock.countTimers()).to.equal(0);
+        } finally {
+          clock.restore();
+        }
+      });
+    }
   });
 });
