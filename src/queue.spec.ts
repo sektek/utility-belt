@@ -284,7 +284,7 @@ describe('Queue', function () {
         sleepDurationStop: 50,
       });
       const stopped = sinon.fake();
-      const stopError = sinon.fake();
+      const stopError = sinon.fake.throws(new Error('observer failed'));
       queue.on(SERVICE_STOPPED, stopped);
       queue.on(SERVICE_STOP_ERROR, stopError);
       await queue.add(1);

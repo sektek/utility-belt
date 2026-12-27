@@ -417,7 +417,7 @@ describe('ProcessManager', function () {
 
     it('emits service:stopError with the rejection, then rethrows it', async function () {
       const error = new Error('boom');
-      const listener = sinon.fake();
+      const listener = sinon.fake.throws(new Error('observer failed'));
       manager = new ProcessManager({ name: 'test' });
       record(manager, 'manager');
       manager.on(SERVICE_STOP_ERROR, listener);
@@ -723,12 +723,12 @@ describe('ProcessManager', function () {
     it('reports a stop failure without replacing the start error', async function () {
       const startFailure = new Error('start failed');
       const stopFailure = new Error('stop failed');
-      const startError = sinon.fake();
+      const startError = sinon.fake.throws(new Error('observer failed'));
       const stopError = sinon.fake();
       manager = new ProcessManager({ name: 'test', stopOnError: true });
+      record(manager, 'manager');
       manager.on(SERVICE_START_ERROR, startError);
       manager.on(SERVICE_STOP_ERROR, stopError);
-      record(manager, 'manager');
       manager.add(
         emitting({
           start: sinon.stub().resolves(),

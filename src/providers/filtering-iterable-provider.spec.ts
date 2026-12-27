@@ -396,6 +396,53 @@ describe('FilteringIterableProvider', function () {
     });
   });
 
+  describe('listener failure isolation', function () {
+    for (const observer of ['absent', 'passive', 'throwing']) {
+      for (const recover of [false, true]) {
+        it(`preserves ${recover ? 'recovery' : 'default rejection'} with a(n) ${observer} observer`, async function () {
+          const operationError = new Error('operation failed');
+          const observerError = new Error('observer failed');
+          const handled: [Error, number | undefined][] = [];
+          const observed: [Error, number | undefined][] = [];
+          const provider = new FilteringIterableProvider<number>({
+            provider: () => [1, 2, 3],
+            predicate: value => {
+              if (value === 2) throw operationError;
+              return true;
+            },
+            errorHandler: recover
+              ? (error, item) => {
+                  handled.push([error, item]);
+                }
+              : undefined,
+          });
+          if (observer !== 'absent') {
+            provider.on('error', (error, item) => {
+              observed.push([error, item]);
+              if (observer === 'throwing') throw observerError;
+            });
+          }
+
+          if (recover) {
+            expect(await collect(provider.values())).to.deep.equal([1, 3]);
+            expect(handled).to.have.length(1);
+            expect(handled[0]?.[0]).to.equal(operationError);
+            expect(handled[0]?.[1]).to.equal(2);
+          } else {
+            expect(
+              await collect(provider.values()).catch((error: unknown) => error),
+            ).to.equal(operationError);
+          }
+          expect(observed).to.have.length(observer === 'absent' ? 0 : 1);
+          if (observer !== 'absent') {
+            expect(observed[0]?.[0]).to.equal(operationError);
+            expect(observed[0]?.[1]).to.equal(2);
+          }
+        });
+      }
+    }
+  });
+
   describe('error handling', function () {
     const throwOnTwo = (value: number) => {
       if (value === 2) {

@@ -1,5 +1,7 @@
 import { EventEmitter } from 'eventemitter3';
 import { expect } from 'chai';
+import { setImmediate } from 'node:timers/promises';
+import sinon from 'sinon';
 
 import {
   type EMITTED_EVENTS,
@@ -92,3 +94,94 @@ describe('TypedEventEmitter', function () {
     expect(names).to.deep.equal([undefined, 'test']);
   });
 });
+
+class TestCounter extends TypedEventEmitter {
+  declare readonly [EMITTED_EVENTS]: { changed: (value: number) => void };
+}
+
+const checkDiagnosticTypes: (check: (counter: TestCounter) => void) => void =
+  noOp;
+
+checkDiagnosticTypes(counter => {
+  counter.on('changed', (value: number) => value);
+  counter.on('emittedEvent:error', (error: Error, event: string | symbol) => [
+    error,
+    event,
+  ]);
+  counter.emit('changed', 1);
+  // @ts-expect-error The subclass payload must remain typed.
+  counter.emit('changed', '1');
+  // @ts-expect-error Unknown event names must remain rejected.
+  counter.on('unknown', () => {});
+  // @ts-expect-error Diagnostic events require an Error and an event name.
+  counter.emit('emittedEvent:error', 'changed');
+});
+
+describe('TypedEventEmitter listener failures', function () {
+  it('preserves dispatch results, context, and once behavior', function () {
+    const counter = new TestCounter();
+    const context = {};
+    const listener = sinon.spy();
+    expect(counter.emit('changed', 1)).to.be.false;
+    counter.once('changed', listener, context);
+    expect(counter.emit('changed', 2)).to.be.true;
+    expect(counter.emit('changed', 3)).to.be.false;
+    expect(listener.calledOnceWithExactly(2)).to.be.true;
+    expect(listener.firstCall.thisValue).to.equal(context);
+  });
+
+  it('reports a listener throw and stops that dispatch', function () {
+    const counter = new TestCounter();
+    const diagnostic = sinon.spy();
+    const handler = sinon.spy();
+    const later = sinon.spy();
+    counter.emittedEventErrorHandler = handler;
+    counter.on('emittedEvent:error', diagnostic);
+    counter.on('changed', () => {
+      throw 'listener failed';
+    });
+    counter.on('changed', later);
+
+    expect(counter.emit('changed', 1)).to.be.true;
+    const [error, event] = diagnostic.firstCall.args;
+    expect(error).to.be.instanceOf(Error);
+    expect(error.cause).to.equal('listener failed');
+    expect(event).to.equal('changed');
+    expect(diagnostic.calledOnce).to.be.true;
+    expect(handler.calledOnceWithExactly(error, event)).to.be.true;
+    expect(later.called).to.be.false;
+  });
+
+  it('contains synchronous failures from the reporting handler', async function () {
+    await checkReportingFailure('throws');
+  });
+
+  it('contains promise rejections from the reporting handler', async function () {
+    await checkReportingFailure('rejects');
+  });
+});
+
+async function checkReportingFailure(mode: 'throws' | 'rejects') {
+  const counter = new TestCounter();
+  const failure = new Error('listener failed');
+  const reportingFailure = new Error('handler failed');
+  const reporter = sinon.stub<[Error, string | symbol], unknown>();
+  if (mode === 'throws') reporter.throws(reportingFailure);
+  else reporter.rejects(reportingFailure);
+  const diagnostic = sinon
+    .stub<[Error, string | symbol], void>()
+    .throws(new Error('diagnostic failed'));
+  counter.emittedEventErrorHandler = reporter;
+  counter.on('emittedEvent:error', diagnostic);
+  counter.on('changed', () => {
+    throw failure;
+  });
+
+  expect(counter.emit('changed', 1)).to.be.true;
+  await setImmediate();
+  expect(reporter.calledOnceWithExactly(failure, 'changed')).to.be.true;
+  expect(diagnostic.calledOnceWithExactly(failure, 'changed')).to.be.true;
+  expect(counter.emit('emittedEvent:error', failure, 'changed')).to.be.true;
+  expect(reporter.calledOnce).to.be.true;
+  expect(diagnostic.calledTwice).to.be.true;
+}
