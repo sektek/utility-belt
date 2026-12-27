@@ -184,6 +184,44 @@ describe('ProcessManager', function () {
       await expect(manager.start()).to.be.rejectedWith('boom');
     });
 
+    describe('timer cleanup', function () {
+      for (const maxStartWaitMs of [100, Infinity]) {
+        for (const rejects of [false, true]) {
+          it(`leaves no startup timer after ${rejects ? 'rejection' : 'fulfillment'} with a ${maxStartWaitMs} ms limit`, async function () {
+            const clock = sinon.useFakeTimers({
+              toFake: ['setTimeout', 'clearTimeout'],
+            });
+            const schedule = sinon.spy(globalThis, 'setTimeout');
+            try {
+              const failure = new Error('startup failed');
+              manager = new ProcessManager({ name: 'test', maxStartWaitMs });
+              manager.add(
+                emitting({
+                  start: () =>
+                    rejects ? Promise.reject(failure) : Promise.resolve(),
+                }),
+              );
+
+              const startup = manager.start();
+              if (rejects) {
+                await expect(startup).to.be.rejectedWith(failure);
+              } else {
+                await startup;
+              }
+
+              expect(schedule.callCount).to.equal(
+                Number.isFinite(maxStartWaitMs) ? 1 : 0,
+              );
+              expect(clock.countTimers()).to.equal(0);
+            } finally {
+              schedule.restore();
+              clock.restore();
+            }
+          });
+        }
+      }
+    });
+
     it('rejects with a timeout error when maxStartWaitMs is exceeded', async function () {
       manager = new ProcessManager({ name: 'test', maxStartWaitMs: 40 });
       manager.add(emitting({ start: () => delay(200) }));

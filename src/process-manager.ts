@@ -385,20 +385,29 @@ export class ProcessManager
     }
 
     const serviceName = isNamed(service) ? service.name : undefined;
+    const getManagerName = () => this.name;
     let handle: ReturnType<typeof setTimeout>;
-    const timeout = new Promise((_resolve, reject) => {
-      handle = setTimeout(() => {
-        const error = new Error(
-          `ProcessManager '${this.name}': service '${serviceName}' - ${phase} timed out`,
-        );
-        reject(error);
-      }, maxWaitMs);
-    });
+    const timeout = new Promise<never>(scheduleTimeout);
 
     try {
       await Promise.race([promise, timeout]);
     } finally {
       clearTimeout(handle!);
+    }
+
+    function scheduleTimeout(
+      _resolve: (value: never) => void,
+      reject: (reason: Error) => void,
+    ): void {
+      handle = setTimeout(rejectOnTimeout, maxWaitMs);
+
+      function rejectOnTimeout(): void {
+        reject(
+          new Error(
+            `ProcessManager '${getManagerName()}': service '${serviceName}' - ${phase} timed out`,
+          ),
+        );
+      }
     }
   }
 }
