@@ -2,8 +2,24 @@ import { expect, use } from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 
 import { ProcessingProvider } from './processing-provider.js';
+import { noOp } from '../no-op.js';
 
 use(chaiAsPromised);
+
+const checkTypes: (
+  check: (emitter: ProcessingProvider<string, number>) => void,
+) => void = noOp;
+
+checkTypes(emitter => {
+  emitter.on(
+    'processed',
+    (input, output) => input.toUpperCase() + output.toFixed(),
+  );
+  // @ts-expect-error Input precedes output.
+  emitter.emit('processed', 42, '42');
+  // @ts-expect-error Unknown event.
+  emitter.on('procesed', noOp);
+});
 
 describe('ProcessingProvider', function () {
   it('should process data using the provided handlers', async function () {

@@ -1,5 +1,7 @@
-import { EventEmitter } from 'eventemitter3';
-
+import {
+  type EMITTED_EVENTS,
+  TypedEventEmitter,
+} from '../typed-event-emitter.js';
 import { ProcessorComponent, ProcessorFn } from '../types/processor.js';
 import { Provider, ProviderComponent, ProviderFn } from '../types/provider.js';
 import { EventEmittingService } from '../types/event-emitting-service.js';
@@ -26,11 +28,13 @@ export type ProcessingProviderEvents<I, O = I> = {
  * @template T - The type of the context used by the Provider.
  */
 export class ProcessingProvider<I, O = I, T = void>
-  extends EventEmitter
+  extends TypedEventEmitter
   implements
     Provider<O, T>,
     EventEmittingService<ProcessingProviderEvents<I, O>>
 {
+  declare readonly [EMITTED_EVENTS]: ProcessingProviderEvents<I, O>;
+
   #provider: ProviderFn<I, T>;
   #processor: ProcessorFn<I, O>;
 
