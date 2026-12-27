@@ -13,6 +13,7 @@ import {
   StoppableOptions,
 } from './types/index.js';
 import { AbstractComponent } from './abstract-component.js';
+import type { EMITTED_EVENTS } from './typed-event-emitter.js';
 import { ServiceOptions } from './abstract-service.js';
 import { getComponent } from './get-component.js';
 import { isNamed } from './guards/is-named.js';
@@ -88,6 +89,8 @@ export class ProcessManager
   extends AbstractComponent
   implements EventEmittingService<ProcessManagerEvents>
 {
+  declare readonly [EMITTED_EVENTS]: ProcessManagerEvents;
+
   #executionStrategy: ExecutionStrategyFn;
   #maxStartWaitMs: number;
   #maxStopWaitMs: number;

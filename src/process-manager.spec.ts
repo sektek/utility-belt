@@ -14,6 +14,7 @@ import {
   SERVICE_STOP_ERROR,
 } from './types/index.js';
 import { ProcessManager } from './process-manager.js';
+import { noOp } from './no-op.js';
 
 use(chaiAsPromised);
 
@@ -22,6 +23,20 @@ const emitting = <T extends object>(service: T) =>
 
 const delay = (ms: number) =>
   new Promise<void>(resolve => setTimeout(resolve, ms));
+
+const checkTypes: (check: (emitter: ProcessManager) => void) => void = noOp;
+
+checkTypes(emitter => {
+  const errors: Error[] = [];
+  emitter.on(SERVICE_START_ERROR, error => errors.push(error));
+  emitter.on(SERVICE_STOP_ERROR, error => errors.push(error));
+  emitter.emit(SERVICE_STARTED);
+  emitter.emit(SERVICE_STOPPED);
+  // @ts-expect-error Startup failure requires an Error.
+  emitter.emit(SERVICE_START_ERROR);
+  // @ts-expect-error Shutdown failure requires an Error.
+  emitter.emit(SERVICE_STOP_ERROR, 'failure');
+});
 
 describe('ProcessManager', function () {
   let manager: ProcessManager | undefined;
