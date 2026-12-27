@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.5.0](https://github.com/sektek/utility-belt/compare/v0.4.10...v0.5.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* **queue:** type Queue event emission (#100)
+* **abstract-service:** type AbstractService event emission (#99)
+* **process-manager:** type ProcessManager event emission (#98)
+* **http-operator:** type HttpOperator event emission (#97)
+* **filtering-iterable-provider:** type FilteringIterableProvider event emission (#96)
+* **filtering-provider:** type FilteringProvider event emission (#95)
+* **processing-provider:** type ProcessingProvider event emission (#94)
+* **processing-iterable-provider:** type ProcessingIterableProvider event emission (#93)
+* **error-handler:** accept callbacks with arbitrary return values (#102)
+
+### Features
+
+* **error-handler:** accept callbacks with arbitrary return values ([#102](https://github.com/sektek/utility-belt/issues/102)) ([607ff1b](https://github.com/sektek/utility-belt/commit/607ff1bcff409e506472daa64bfe1fe9d3f65f73))
+* **events:** introduce a shared phantom event map for EventEmitter3 ([#91](https://github.com/sektek/utility-belt/issues/91)) ([1889fd9](https://github.com/sektek/utility-belt/commit/1889fd98ed76936ba4d9997bfbeb772068d70350))
+
+### Bug Fixes
+
+* **abstract-service:** type AbstractService event emission ([#99](https://github.com/sektek/utility-belt/issues/99)) ([cd6a6bd](https://github.com/sektek/utility-belt/commit/cd6a6bd40a4079508d3e18f69a606d8321e9faac))
+* **filtering-iterable-provider:** type FilteringIterableProvider event emission ([#96](https://github.com/sektek/utility-belt/issues/96)) ([d7eb153](https://github.com/sektek/utility-belt/commit/d7eb153c3a89acb9c4ed1dd2af90b5fdd6e6436d))
+* **filtering-provider:** type FilteringProvider event emission ([#95](https://github.com/sektek/utility-belt/issues/95)) ([b36aa3f](https://github.com/sektek/utility-belt/commit/b36aa3f4a92a5f2c418b5d2fb9269008632ad417))
+* **http-operator:** type HttpOperator event emission ([#97](https://github.com/sektek/utility-belt/issues/97)) ([0fc10bb](https://github.com/sektek/utility-belt/commit/0fc10bbc1a5c696d49a2a3d5bf4e00841fa63b7f))
+* **process-manager:** type ProcessManager event emission ([#98](https://github.com/sektek/utility-belt/issues/98)) ([c9248ed](https://github.com/sektek/utility-belt/commit/c9248edc2167d05de8c6fcf915302fb863ba9b01))
+* **processing-iterable-provider:** type ProcessingIterableProvider event emission ([#93](https://github.com/sektek/utility-belt/issues/93)) ([8141c25](https://github.com/sektek/utility-belt/commit/8141c25084490fcd6dbee9e7b6111a162d459205))
+* **processing-provider:** type ProcessingProvider event emission ([#94](https://github.com/sektek/utility-belt/issues/94)) ([f61f6d9](https://github.com/sektek/utility-belt/commit/f61f6d9e50c0b4ff91cb7b673b192a007274239f))
+* **queue:** type Queue event emission ([#100](https://github.com/sektek/utility-belt/issues/100)) ([7ea9002](https://github.com/sektek/utility-belt/commit/7ea90022d92bd933aa3af08f7d82b7c157131ecd))
+
 ## [0.4.10](https://github.com/sektek/utility-belt/compare/v0.4.9...v0.4.10) (2026-12-26)
 
 ### Features
