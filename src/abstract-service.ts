@@ -1,6 +1,12 @@
-import { SERVICE_STARTED, SERVICE_STOPPED, Service } from './types/index.js';
+import {
+  SERVICE_STARTED,
+  SERVICE_STOPPED,
+  Service,
+  ServiceEvents,
+} from './types/index.js';
 
 import { AbstractComponent, ComponentOptions } from './abstract-component.js';
+import type { EMITTED_EVENTS } from './typed-event-emitter.js';
 import { ProcessManager } from './process-manager.js';
 
 /**
@@ -47,6 +53,8 @@ export abstract class AbstractService
   extends AbstractComponent
   implements Service
 {
+  declare readonly [EMITTED_EVENTS]: ServiceEvents;
+
   constructor(opts: ServiceOptions = {}) {
     super(opts);
 
