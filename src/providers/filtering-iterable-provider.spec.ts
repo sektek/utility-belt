@@ -288,21 +288,24 @@ describe('FilteringIterableProvider', function () {
       expect(await collect(provider.values({ min: 4 }))).to.deep.equal([4]);
     });
 
-    it('should call the predicate provider once per values call', async function () {
-      let calls = 0;
+    it('resolves one bound predicate per traversal and reuses it for every item', async function () {
+      const contexts: number[] = [];
       const provider = new FilteringIterableProvider<number, Context>({
         provider: () => [1, 2, 3, 4],
-        predicateProvider: (context: Context) => {
-          calls++;
-          return minProvider(context);
+        predicateProvider: ({ min }) => {
+          contexts.push(min);
+          return {
+            min,
+            test(value: number) {
+              return value >= this.min;
+            },
+          };
         },
       });
 
-      await collect(provider.values({ min: 1 }));
-      expect(calls).to.equal(1);
-
-      await collect(provider.values({ min: 1 }));
-      expect(calls).to.equal(2);
+      expect(await collect(provider.values({ min: 3 }))).to.deep.equal([3, 4]);
+      expect(await collect(provider.values({ min: 4 }))).to.deep.equal([4]);
+      expect(contexts).to.deep.equal([3, 4]);
     });
 
     it('should propagate predicate provider errors', async function () {
