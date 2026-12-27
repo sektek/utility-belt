@@ -3,7 +3,9 @@ import sinon from 'sinon';
 import sinonChai from 'sinon-chai';
 
 import { AbstractComponent, ComponentOptions } from './abstract-component.js';
+import { type EMITTED_EVENTS } from './typed-event-emitter.js';
 import { NullLoggerProvider } from './logging/index.js';
+import { noOp } from './no-op.js';
 
 use(sinonChai);
 
@@ -12,6 +14,29 @@ class ConcreteComponent extends AbstractComponent {
     super(opts);
   }
 }
+
+type ReadyEvents = { ready: (id: string) => void };
+
+class ReadyComponent extends AbstractComponent<{ id: string }> {
+  declare readonly [EMITTED_EVENTS]: ReadyEvents;
+}
+
+class Poller extends ReadyComponent {
+  declare readonly [EMITTED_EVENTS]: ReadyEvents & {
+    polled: (count: number) => void;
+  };
+}
+
+const checkTypes: (check: (poller: Poller) => void) => void = noOp;
+
+checkTypes(poller => {
+  poller.logger({ id: 'counter' });
+  poller.on('ready', id => id.toUpperCase()).emit('polled', 1);
+  // @ts-expect-error Derived events cannot replace the parent payload.
+  poller.emit('ready', 1);
+  // @ts-expect-error Unknown event.
+  poller.on('missing', noOp);
+});
 
 describe('AbstractComponent', function () {
   describe('name', function () {
