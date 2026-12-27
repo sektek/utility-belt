@@ -38,15 +38,15 @@ export class DelegatingPredicate<T = void> implements Predicate<T> {
   #delegateMap: Map<string, PredicateFn<T>>;
   #defaultDelegate: PredicateFn<T>;
 
-  constructor(options: DelegatingPredicateOptions<T>) {
-    this.#selector = getComponent(options.selector, 'get');
+  constructor(opts: DelegatingPredicateOptions<T>) {
+    this.#selector = getComponent(opts.selector, 'get');
     this.#delegateMap = new Map(
-      Object.entries(options.delegates).map(([key, component]) => [
+      Object.entries(opts.delegates).map(([key, component]) => [
         key,
         getComponent(component, 'test'),
       ]),
     );
-    this.#defaultDelegate = getComponent(options.default ?? reject, 'test');
+    this.#defaultDelegate = getComponent(opts.default ?? reject, 'test');
   }
 
   /**
