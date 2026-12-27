@@ -5,8 +5,23 @@ import {
   FilteringProvider,
   FilteringProviderOptions,
 } from './filtering-provider.js';
+import { noOp } from '../no-op.js';
 
 use(chaiAsPromised);
+
+const checkTypes: (
+  check: (emitter: FilteringProvider<number, string>) => void,
+) => void = noOp;
+
+checkTypes(emitter => {
+  emitter
+    .on('accepted', value => value.toFixed())
+    .on('rejected', value => value.toFixed());
+  // @ts-expect-error The accepted value is a number, not the context.
+  emitter.emit('accepted', 'lookup');
+  // @ts-expect-error The rejected value is a number, not the context.
+  emitter.emit('rejected', 'lookup');
+});
 
 describe('FilteringProvider', function () {
   it('should return the value when the predicate accepts it', async function () {

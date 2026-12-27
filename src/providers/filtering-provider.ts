@@ -1,5 +1,7 @@
-import { EventEmitter } from 'eventemitter3';
-
+import {
+  type EMITTED_EVENTS,
+  TypedEventEmitter,
+} from '../typed-event-emitter.js';
 import { PredicateComponent, PredicateFn } from '../types/predicate.js';
 import { ProviderComponent, ProviderFn } from '../types/provider.js';
 import { EventEmittingService } from '../types/event-emitting-service.js';
@@ -56,11 +58,13 @@ export type FilteringProviderEvents<R> = {
  *   predicate provider.
  */
 export class FilteringProvider<R, T = void>
-  extends EventEmitter
+  extends TypedEventEmitter
   implements
     OptionalProvider<R, T>,
     EventEmittingService<FilteringProviderEvents<R>>
 {
+  declare readonly [EMITTED_EVENTS]: FilteringProviderEvents<R>;
+
   #provider: ProviderFn<R, T>;
   #resolvePredicate: (context: T) => PredicateFn<R> | Promise<PredicateFn<R>>;
 
