@@ -19,5 +19,6 @@ export * from './take.js';
 export {
   TypedEventEmitter,
   type EMITTED_EVENTS,
+  type EmittedEventErrorHandler,
 } from './typed-event-emitter.js';
 export * from './types/index.js';

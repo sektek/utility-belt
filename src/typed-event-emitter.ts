@@ -1,6 +1,19 @@
 import { EventEmitter } from 'eventemitter3';
+import { toError } from './errors/to-error.js';
 
 type EventMap = Record<string | symbol, EventEmitter.ListenerFn>;
+
+type SharedEvents = {
+  'emittedEvent:error': (error: Error, event: string | symbol) => void;
+};
+
+type WithSharedEvents<M extends EventMap> = M & SharedEvents;
+
+/** Receives a listener failure and the event that triggered it. */
+export type EmittedEventErrorHandler = (
+  error: Error,
+  event: string | symbol,
+) => unknown;
 
 type Subscribe<M extends EventMap, Self> = <E extends keyof M>(
   event: E,
@@ -33,27 +46,90 @@ export declare const EMITTED_EVENTS: unique symbol;
 export abstract class TypedEventEmitter extends EventEmitter {
   declare readonly [EMITTED_EVENTS]: EventMap;
 
-  declare on: Subscribe<this[typeof EMITTED_EVENTS], this>;
-  declare once: Subscribe<this[typeof EMITTED_EVENTS], this>;
-  declare addListener: Subscribe<this[typeof EMITTED_EVENTS], this>;
+  /** Optional callback for listener failures, called before the diagnostic event. */
+  emittedEventErrorHandler?: EmittedEventErrorHandler;
 
-  declare emit: <M extends EventMap, E extends keyof M>(
+  declare on: Subscribe<WithSharedEvents<this[typeof EMITTED_EVENTS]>, this>;
+  declare once: Subscribe<WithSharedEvents<this[typeof EMITTED_EVENTS]>, this>;
+  declare addListener: Subscribe<
+    WithSharedEvents<this[typeof EMITTED_EVENTS]>,
+    this
+  >;
+
+  /**
+   * Dispatches synchronously. A thrown listener stops the current dispatch
+   * and is reported through `emittedEvent:error`.
+   */
+  override emit<M extends EventMap, E extends keyof WithSharedEvents<M>>(
     this: { readonly [EMITTED_EVENTS]: M },
     event: E,
-    ...args: Parameters<M[E]>
-  ) => boolean;
+    ...args: Parameters<WithSharedEvents<M>[E]>
+  ): boolean;
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    try {
+      return super.emit(event, ...args);
+    } catch (thrown) {
+      this.reportEmittedEventError(event, thrown);
+      return true;
+    }
+  }
 
-  declare off: Unsubscribe<this[typeof EMITTED_EVENTS], this>;
-  declare removeListener: Unsubscribe<this[typeof EMITTED_EVENTS], this>;
+  /**
+   * Reports a listener failure without throwing back into dispatch.
+   *
+   * @param event - The original event.
+   * @param thrown - The listener failure.
+   */
+  private reportEmittedEventError(
+    event: string | symbol,
+    thrown: unknown,
+  ): void {
+    if (event === 'emittedEvent:error') return;
+
+    const error = toError(thrown);
+    this.handleEmittedEventError(error, event);
+
+    try {
+      super.emit('emittedEvent:error', error, event);
+    } catch {
+      // A failing diagnostic listener cannot report its own failure.
+    }
+  }
+
+  private async handleEmittedEventError(
+    error: Error,
+    event: string | symbol,
+  ): Promise<void> {
+    try {
+      await this.emittedEventErrorHandler?.(error, event);
+    } catch {
+      // Reporting cannot interrupt the original dispatch.
+    }
+  }
+
+  declare off: Unsubscribe<WithSharedEvents<this[typeof EMITTED_EVENTS]>, this>;
+  declare removeListener: Unsubscribe<
+    WithSharedEvents<this[typeof EMITTED_EVENTS]>,
+    this
+  >;
   declare removeAllListeners: (
-    event?: keyof this[typeof EMITTED_EVENTS],
+    event?: keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
   ) => this;
 
+  /**
+   * Lists registered event names, including the shared `emittedEvent:error`.
+   * Use the inferred return type to include diagnostics, or filter out that
+   * event to recover a list limited to the subclass event names.
+   */
   declare eventNames: () => Array<
-    keyof this[typeof EMITTED_EVENTS] & (string | symbol)
+    keyof WithSharedEvents<this[typeof EMITTED_EVENTS]> & (string | symbol)
   >;
-  declare listeners: <E extends keyof this[typeof EMITTED_EVENTS]>(
+  declare listeners: <
+    E extends keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
+  >(
     event: E,
-  ) => Array<this[typeof EMITTED_EVENTS][E]>;
-  declare listenerCount: (event: keyof this[typeof EMITTED_EVENTS]) => number;
+  ) => Array<WithSharedEvents<this[typeof EMITTED_EVENTS]>[E]>;
+  declare listenerCount: (
+    event: keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
+  ) => number;
 }

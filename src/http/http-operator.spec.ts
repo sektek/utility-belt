@@ -314,7 +314,7 @@ describe('HttpOperator', function () {
         url,
       });
 
-      const requestErrorSpy = sinon.spy();
+      const requestErrorSpy = sinon.fake.throws(new Error('observer failed'));
       operator.on('request:error', requestErrorSpy);
 
       await expect(operator.perform('test')).to.be.rejectedWith(
@@ -351,7 +351,7 @@ describe('HttpOperator', function () {
 
       const operator = new HttpOperator<string>({ url });
 
-      const responseErrorSpy = sinon.spy();
+      const responseErrorSpy = sinon.fake.throws(new Error('observer failed'));
       operator.on('response:error', responseErrorSpy);
 
       await expect(operator.perform('test')).to.be.rejectedWith(
