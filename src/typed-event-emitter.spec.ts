@@ -57,6 +57,28 @@ checkTypes(counter => {
   counter.listeners('missing');
 });
 
+class TestCounter extends TypedEventEmitter {
+  declare readonly [EMITTED_EVENTS]: { changed: (value: number) => void };
+}
+
+const checkDiagnosticTypes: (check: (counter: TestCounter) => void) => void =
+  noOp;
+
+checkDiagnosticTypes(counter => {
+  counter.on('changed', (value: number) => value);
+  counter.on('emittedEvent:error', (error: Error, event: string | symbol) => [
+    error,
+    event,
+  ]);
+  counter.emit('changed', 1);
+  // @ts-expect-error The subclass payload must remain typed.
+  counter.emit('changed', '1');
+  // @ts-expect-error Unknown event names must remain rejected.
+  counter.on('unknown', () => {});
+  // @ts-expect-error Diagnostic events require an Error and an event name.
+  counter.emit('emittedEvent:error', 'changed');
+});
+
 describe('TypedEventEmitter', function () {
   it('retains EventEmitter3 behavior without installing an event map', function () {
     const counter = new ResettableCounter();
@@ -93,31 +115,7 @@ describe('TypedEventEmitter', function () {
     forward('error', new Error(), 'test');
     expect(names).to.deep.equal([undefined, 'test']);
   });
-});
 
-class TestCounter extends TypedEventEmitter {
-  declare readonly [EMITTED_EVENTS]: { changed: (value: number) => void };
-}
-
-const checkDiagnosticTypes: (check: (counter: TestCounter) => void) => void =
-  noOp;
-
-checkDiagnosticTypes(counter => {
-  counter.on('changed', (value: number) => value);
-  counter.on('emittedEvent:error', (error: Error, event: string | symbol) => [
-    error,
-    event,
-  ]);
-  counter.emit('changed', 1);
-  // @ts-expect-error The subclass payload must remain typed.
-  counter.emit('changed', '1');
-  // @ts-expect-error Unknown event names must remain rejected.
-  counter.on('unknown', () => {});
-  // @ts-expect-error Diagnostic events require an Error and an event name.
-  counter.emit('emittedEvent:error', 'changed');
-});
-
-describe('TypedEventEmitter listener failures', function () {
   it('preserves dispatch results, context, and once behavior', function () {
     const counter = new TestCounter();
     const context = {};
