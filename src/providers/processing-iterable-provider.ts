@@ -1,5 +1,7 @@
-import { EventEmitter } from 'eventemitter3';
-
+import {
+  type EMITTED_EVENTS,
+  TypedEventEmitter,
+} from '../typed-event-emitter.js';
 import {
   ErrorHandlerComponent,
   ErrorHandlerFn,
@@ -56,11 +58,13 @@ export type ProcessingIterableProviderEvents<I, O = I> = {
  * @template T - The type of the context used by the wrapped provider.
  */
 export class ProcessingIterableProvider<I, O = I, T = void>
-  extends EventEmitter
+  extends TypedEventEmitter
   implements
     IterableProvider<O, T>,
     EventEmittingService<ProcessingIterableProviderEvents<I, O>>
 {
+  declare readonly [EMITTED_EVENTS]: ProcessingIterableProviderEvents<I, O>;
+
   #provider: IterableProviderFn<I, T>;
   #processor: ProcessorFn<I, O>;
   #errorHandler: ErrorHandlerFn<I>;
