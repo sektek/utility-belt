@@ -16,4 +16,8 @@ export * from './providers/index.js';
 export * from './queue.js';
 export * from './sleep.js';
 export * from './take.js';
+export {
+  TypedEventEmitter,
+  type EMITTED_EVENTS,
+} from './typed-event-emitter.js';
 export * from './types/index.js';
