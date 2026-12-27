@@ -91,14 +91,11 @@ export class FilteringProvider<R, T = void>
         PredicateComponent<R>,
         T
       > = getComponent(opts.predicateProvider, 'get');
-      this.#resolvePredicate = async context => {
-        const predicate: PredicateFn<R> = getComponent(
+      this.#resolvePredicate = async context =>
+        getComponent<PredicateComponent<R>, PredicateFn<R>>(
           await predicateProvider(context),
           'test',
         );
-
-        return predicate;
-      };
     } else {
       throw new Error('Either predicate or predicateProvider is required');
     }

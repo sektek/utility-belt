@@ -42,14 +42,45 @@ describe('FilteringProvider', function () {
     await expect(provider.get()).to.eventually.be.undefined;
   });
 
-  it('should resolve the predicate from the context', async function () {
-    const provider = new FilteringProvider<number, { min: number }>({
+  it('resolves one bound predicate per call and emits the outcome', async function () {
+    const contexts: number[] = [];
+    const accepted: number[] = [];
+    const rejected: number[] = [];
+    const provider = new FilteringProvider<number, number>({
       provider: () => 5,
-      predicateProvider: context => (value: number) => value >= context.min,
+      predicateProvider: min => {
+        contexts.push(min);
+        return {
+          min,
+          test(value: number) {
+            return value >= this.min;
+          },
+        };
+      },
     });
+    provider.on('accepted', value => accepted.push(value));
+    provider.on('rejected', value => rejected.push(value));
 
-    await expect(provider.get({ min: 5 })).to.eventually.equal(5);
-    await expect(provider.get({ min: 6 })).to.eventually.be.undefined;
+    await expect(provider.get(5)).to.eventually.equal(5);
+    await expect(provider.get(6)).to.eventually.be.undefined;
+
+    expect(contexts).to.deep.equal([5, 6]);
+    expect(accepted).to.deep.equal([5]);
+    expect(rejected).to.deep.equal([5]);
+  });
+
+  it('propagates the predicate provider rejection without emitting an outcome', async function () {
+    const failure = new Error('predicate unavailable');
+    const outcomes: number[] = [];
+    const provider = new FilteringProvider<number>({
+      provider: () => 5,
+      predicateProvider: () => Promise.reject(failure),
+    });
+    provider.on('accepted', value => outcomes.push(value));
+    provider.on('rejected', value => outcomes.push(value));
+
+    await expect(provider.get()).to.be.rejectedWith(failure);
+    expect(outcomes).to.deep.equal([]);
   });
 
   describe('events', function () {
