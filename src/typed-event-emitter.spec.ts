@@ -235,6 +235,22 @@ describe('TypedEventEmitter', function () {
       expect(handler.calledOnce).to.be.true;
     });
 
+    it('removes a duplicate once callback re-registered from its first invocation', function () {
+      const counter = new TestCounter();
+      let calls = 0;
+      const listener = () => {
+        calls += 1;
+        if (calls === 1) counter.once('changed', listener);
+      };
+      counter.once('changed', listener);
+      counter.once('changed', listener);
+
+      expect(counter.emit('changed', 1)).to.be.true;
+      expect(calls).to.equal(2);
+      expect(counter.listenerCount('changed')).to.equal(0);
+      expect(counter.emit('changed', 2)).to.be.false;
+    });
+
     it('preserves callback identity and removal with duplicate contexts and once registrations', async function () {
       const counter = new TestCounter();
       const first = {};

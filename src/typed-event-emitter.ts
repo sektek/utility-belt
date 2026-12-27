@@ -38,7 +38,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
   /** Optional callback for listener failures, called before the diagnostic event. */
   emittedEventErrorHandler?: EmittedEventErrorHandler;
 
-  #originalListeners = new WeakMap<
+  private readonly originalListeners = new WeakMap<
     EventEmitter.ListenerFn,
     EventEmitter.ListenerFn
   >();
@@ -53,7 +53,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
     listener: EventEmitter.ListenerFn,
     context?: unknown,
   ): this {
-    return super.on(event, this.#wrapListener(event, listener), context);
+    return super.on(event, this.wrapListener(event, listener), context);
   }
 
   override addListener = this.on;
@@ -68,7 +68,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
     listener: EventEmitter.ListenerFn,
     context?: unknown,
   ): this {
-    return super.once(event, this.#wrapListener(event, listener), context);
+    return super.once(event, this.wrapListener(event, listener), context);
   }
 
   /**
@@ -137,7 +137,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
     once?: boolean,
   ): this {
     // EventEmitter3 passes the registered wrapper when it removes a once listener.
-    const wrapped = listener && this.#findWrapper(event, listener);
+    const wrapped = listener && this.findWrapper(event, listener);
     return super.removeListener(event, wrapped ?? listener, context, once);
   }
 
@@ -161,44 +161,60 @@ export abstract class TypedEventEmitter extends EventEmitter {
   override listeners(event: string | symbol): EventEmitter.ListenerFn[] {
     return super
       .listeners(event)
-      .map(listener => this.#originalListeners.get(listener) ?? listener);
+      .map(listener => this.originalListeners.get(listener) ?? listener);
   }
 
-  #findWrapper(
+  // Keep identity even when EventEmitter3 removes a once listener before calling it.
+  private readonly listenerWrappers = new WeakMap<
+    EventEmitter.ListenerFn,
+    Map<string | symbol, EventEmitter.ListenerFn>
+  >();
+
+  private findWrapper(
     event: string | symbol,
     original: EventEmitter.ListenerFn,
   ): EventEmitter.ListenerFn | undefined {
-    return super
-      .listeners(event)
-      .find(listener => this.#originalListeners.get(listener) === original);
+    return this.listenerWrappers.get(original)?.get(event);
   }
 
-  #wrapListener(
+  private wrapListener(
     event: string | symbol,
     listener: EventEmitter.ListenerFn,
   ): EventEmitter.ListenerFn {
     if (typeof listener !== 'function') return listener;
 
-    // Sharing the wrapper preserves removal by callback across duplicate registrations.
-    const existing = this.#findWrapper(event, listener);
+    const existing = this.findWrapper(event, listener);
     if (existing) return existing;
 
-    const observe = (result: object) =>
-      this.#observeListenerResult(event, result);
+    const invoke = (context: unknown, args: unknown[]) =>
+      this.invokeListener(event, listener, context, args);
     const wrapped = function (this: unknown, ...args: unknown[]) {
-      const result: unknown = listener.apply(this, args);
-      if (
-        (typeof result === 'object' && result !== null) ||
-        typeof result === 'function'
-      ) {
-        observe(result);
-      }
+      invoke(this, args);
     };
-    this.#originalListeners.set(wrapped, listener);
+
+    const wrappers = this.listenerWrappers.get(listener) ?? new Map();
+    wrappers.set(event, wrapped);
+    this.listenerWrappers.set(listener, wrappers);
+    this.originalListeners.set(wrapped, listener);
     return wrapped;
   }
 
-  async #observeListenerResult(
+  private invokeListener(
+    event: string | symbol,
+    listener: EventEmitter.ListenerFn,
+    context: unknown,
+    args: unknown[],
+  ): void {
+    const result: unknown = listener.apply(context, args);
+    if (
+      (typeof result === 'object' && result !== null) ||
+      typeof result === 'function'
+    ) {
+      this.observeListenerResult(event, result);
+    }
+  }
+
+  private async observeListenerResult(
     event: string | symbol,
     result: object,
   ): Promise<void> {
