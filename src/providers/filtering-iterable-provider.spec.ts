@@ -6,6 +6,7 @@ import {
   FilteringIterableProviderOptions,
 } from './filtering-iterable-provider.js';
 import { ignore } from '../error-handlers/index.js';
+import { noOp } from '../no-op.js';
 
 use(chaiAsPromised);
 
@@ -20,6 +21,22 @@ async function collect<R>(iterable: AsyncIterable<R>): Promise<R[]> {
 }
 
 const isEven = (value: number) => value % 2 === 0;
+
+const checkTypes: (
+  check: (emitter: FilteringIterableProvider<number, string>) => void,
+) => void = noOp;
+
+checkTypes(emitter => {
+  emitter
+    .on('accepted', value => value.toFixed())
+    .on('rejected', value => value.toFixed());
+  emitter.on('error', (error, item) => item?.toFixed() ?? error.message);
+  emitter.emit('error', new Error());
+  // @ts-expect-error The error must precede the item.
+  emitter.emit('error', 42, new Error());
+  // @ts-expect-error Only the tested item can be emitted.
+  emitter.emit('rejected', 'lookup');
+});
 
 describe('FilteringIterableProvider', function () {
   describe('with a predicate', function () {
@@ -393,7 +410,7 @@ describe('FilteringIterableProvider', function () {
         provider: () => [1, 2, 3],
         predicate: throwOnTwo,
       });
-      const calls: [string, number][] = [];
+      const calls: [string, number?][] = [];
 
       provider.on('error', (error, value) =>
         calls.push([error.message, value]),
