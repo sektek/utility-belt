@@ -10,9 +10,22 @@ import {
   SERVICE_STOP_ERROR,
 } from './types/index.js';
 import { Queue } from './queue.js';
+import { noOp } from './no-op.js';
 
 use(chaiAsPromised);
 use(sinonChai);
+
+const checkTypes: (check: (emitter: Queue<string>) => void) => void = noOp;
+
+checkTypes(emitter => {
+  emitter.on(SERVICE_STOP_ERROR, error => error.message);
+  emitter.emit(SERVICE_STARTED);
+  emitter.emit(SERVICE_STOPPED);
+  // @ts-expect-error A queued item is not a shutdown error.
+  emitter.emit(SERVICE_STOP_ERROR, 'item');
+  // @ts-expect-error Successful shutdown has no payload.
+  emitter.emit(SERVICE_STOPPED, 'item');
+});
 
 describe('Queue', function () {
   describe('constructor', function () {
