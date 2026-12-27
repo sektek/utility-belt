@@ -33,6 +33,27 @@ describe('toError', function () {
     expect(result.cause).to.equal(thrown);
   });
 
+  it('preserves a null-prototype object when string conversion fails', function () {
+    const thrown = Object.create(null);
+    const result = toError(thrown);
+
+    expect(result).to.be.instanceOf(Error);
+    expect(result.message).to.equal(
+      'Could not convert thrown value to an error message',
+    );
+    expect(result.cause).to.equal(thrown);
+  });
+
+  it('preserves a revoked proxy when the Error check fails', function () {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+
+    const result = toError(proxy);
+
+    expect(result).to.be.instanceOf(Error);
+    expect(result.cause === proxy).to.be.true;
+  });
+
   it('should wrap undefined', function () {
     const result = toError(undefined);
 
