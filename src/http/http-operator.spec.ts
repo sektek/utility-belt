@@ -8,9 +8,36 @@ import sinon from 'sinon';
 import sinonChai from 'sinon-chai';
 
 import { HttpOperator } from './http-operator.js';
+import { noOp } from '../no-op.js';
 
 use(chaiAsPromised);
 use(sinonChai);
+
+const checkTypes: (check: (emitter: HttpOperator<string>) => void) => void =
+  noOp;
+
+checkTypes(emitter => {
+  emitter.on(
+    'request:created',
+    (input, request) => input.toUpperCase() + request.method,
+  );
+  emitter.on(
+    'request:error',
+    (_input, request, error) => request.method + error.message,
+  );
+  emitter.on('response:received', (_input, response) => response.status);
+  emitter.on(
+    'response:error',
+    (_input, response, error) => response.status + error.message,
+  );
+  // @ts-expect-error The event is request:created.
+  emitter.on('request:received', noOp);
+  const request = new Request('https://example.com');
+  // @ts-expect-error A request cannot stand in for a response.
+  emitter.emit('response:received', 'query', request);
+  // @ts-expect-error An error is required.
+  emitter.emit('response:error', 'query', new Response());
+});
 
 describe('HttpOperator', function () {
   let baseUrl: string;

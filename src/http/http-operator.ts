@@ -1,14 +1,17 @@
-import { EventEmitter } from 'eventemitter3';
-
 import {
   BodySerializerComponent,
   BodySerializerFn,
   HeadersProviderComponent,
   HeadersProviderFn,
   HttpEventService,
+  HttpEventServiceEvents,
   UrlProviderComponent,
   UrlProviderFn,
 } from './types/index.js';
+import {
+  type EMITTED_EVENTS,
+  TypedEventEmitter,
+} from '../typed-event-emitter.js';
 import { CompositeHeadersProvider } from './composite-headers-provider.js';
 import { contentTypeHeadersProvider } from './content-type-headers-provider.js';
 import { getComponent } from '../get-component.js';
@@ -53,9 +56,11 @@ const METHOD_DEFAULT_BODY_SERIALIZER: Record<HttpMethod, BodySerializerFn> = {
  * HttpOperator is a class that performs HTTP requests using the Fetch API.
  */
 export class HttpOperator<T = void>
-  extends EventEmitter
+  extends TypedEventEmitter
   implements HttpEventService<T>
 {
+  declare readonly [EMITTED_EVENTS]: HttpEventServiceEvents<T>;
+
   #bodySerializer: BodySerializerFn<T>;
   #headersProvider: HeadersProviderFn<T>;
   #method: HttpMethod;
