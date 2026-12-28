@@ -165,6 +165,22 @@ describe('HttpOperator', function () {
   });
 
   describe('HTTP client', function () {
+    it('calls global fetch with its original receiver', async function () {
+      const response = new Response('OK');
+      const fetch = sinon.stub(globalThis, 'fetch').resolves(response);
+      try {
+        const defaultClient = new HttpOperator({ url });
+        const explicitClient = new HttpOperator({ url, httpClient: fetch });
+
+        expect(await defaultClient.perform()).to.equal(response);
+        expect(await explicitClient.perform()).to.equal(response);
+        expect(fetch.callCount).to.equal(2);
+        expect(fetch.alwaysCalledOn(globalThis)).to.be.true;
+      } finally {
+        fetch.restore();
+      }
+    });
+
     it('dispatches the constructed request and emits the successful outcome', async function () {
       const response = new Response('OK');
       const client = {
