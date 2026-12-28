@@ -21,9 +21,9 @@ describe('HttpProvider', function () {
   });
 
   describe('Default Behavior', function () {
-    it('should throw an error if httpOperator, url or urlProvider is not provided', function () {
+    it('should throw an error without an operation, operator or URL', function () {
       expect(() => new HttpProvider({})).to.throw(
-        'HttpProvider requires either an httpOperator, url, or urlProvider to be provided.',
+        'HttpProvider requires either an httpOperation, httpOperator, url, or urlProvider to be provided.',
       );
     });
 
@@ -56,20 +56,67 @@ describe('HttpProvider', function () {
       const url = 'http://test.local';
       nock(url).get('/').reply(200, 'Invalid JSON');
 
+      const error = new Error('No worky');
       const provider = new HttpProvider<unknown, void>({
         url,
         responseDeserializer: async () => {
-          throw new Error('No worky');
+          throw error;
         },
       });
 
-      await expect(provider.get()).to.be.rejectedWith(
-        'Unable to obtain resource: No worky',
-      );
+      const failure = await provider.get().catch((cause: unknown) => cause);
+      expect(failure)
+        .to.be.instanceOf(Error)
+        .with.property('message', 'Unable to obtain resource: No worky');
+      expect(failure).to.have.property('cause', error);
     });
   });
 
   describe('provider customization', function () {
+    it('deserializes a response from an operation function without a URL', async function () {
+      const provider = new HttpProvider<{ input: string }, string>({
+        httpOperation: input => Response.json({ input }),
+      });
+
+      expect(await provider.get('query')).to.deep.equal({ input: 'query' });
+    });
+
+    it('binds an operation method once and prefers it to the legacy operator', async function () {
+      const operation = {
+        prefix: 'operation',
+        async perform(input: string) {
+          return Response.json({ result: `${this.prefix}:${input}` });
+        },
+      };
+      const httpOperator = new HttpOperator<string>({
+        url: 'http://test.local',
+      });
+      const provider = new HttpProvider<{ result: string }, string>({
+        httpOperation: operation,
+        httpOperator,
+      });
+      operation.perform = async () => {
+        throw new Error('operation was resolved again');
+      };
+
+      expect(await provider.get('query')).to.deep.equal({
+        result: 'operation:query',
+      });
+    });
+
+    it('preserves the original request failure as its cause', async function () {
+      const error = new Error('request failed');
+      const provider = new HttpProvider({
+        httpOperation: () => Promise.reject(error),
+      });
+
+      const failure = await provider.get().catch((cause: unknown) => cause);
+      expect(failure)
+        .to.be.instanceOf(Error)
+        .with.property('message', 'Unable to obtain resource: request failed');
+      expect(failure).to.have.property('cause', error);
+    });
+
     it('should use the provided httpOperator', async function () {
       const url = 'http://test.local';
       nock(url).get('/').reply(200, { success: true });
