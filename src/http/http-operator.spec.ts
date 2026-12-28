@@ -164,12 +164,15 @@ describe('HttpOperator', function () {
     });
   });
 
-  describe('request sender', function () {
+  describe('HTTP client', function () {
     it('dispatches the constructed request and emits the successful outcome', async function () {
       const response = new Response('OK');
-      const sender = {
+      const client = {
         request: undefined as Request | undefined,
-        send(request: Request) {
+        async fetch(request: Parameters<typeof fetch>[0]) {
+          if (!(request instanceof Request)) {
+            throw new Error('Expected a constructed Request');
+          }
           this.request = request;
           return response;
         },
@@ -187,7 +190,7 @@ describe('HttpOperator', function () {
           method: 'POST',
           timeout: 100,
           headersProvider: () => ({ 'x-request': 'test' }),
-          requestSender: sender,
+          httpClient: client,
         });
         operator.on('request:created', created);
         operator.on('response:received', received);
@@ -198,7 +201,7 @@ describe('HttpOperator', function () {
         timeout.restore();
       }
 
-      const request = sender.request!;
+      const request = client.request!;
       expect(request.url).to.equal(url);
       expect(request.method).to.equal('POST');
       expect(request.headers.get('x-request')).to.equal('test');
@@ -211,12 +214,12 @@ describe('HttpOperator', function () {
       expect(created).to.have.been.calledBefore(received);
     });
 
-    it('checks the status returned by the sender and reports response errors', async function () {
+    it('checks the status returned by the client and reports response errors', async function () {
       const response = new Response(null, { status: 503 });
       const responseError = sinon.fake();
       const operator = new HttpOperator({
         url,
-        requestSender: async () => response,
+        httpClient: async () => response,
       });
       operator.on('response:error', responseError);
 
@@ -231,13 +234,13 @@ describe('HttpOperator', function () {
       );
     });
 
-    it('reports the original sender rejection as a request error', async function () {
+    it('reports the original client rejection as a request error', async function () {
       const error = new Error('dispatch failed');
       const created = sinon.fake();
       const requestError = sinon.fake();
       const operator = new HttpOperator({
         url,
-        requestSender: () => Promise.reject(error),
+        httpClient: () => Promise.reject(error),
       });
       operator.on('request:created', created);
       operator.on('request:error', requestError);
