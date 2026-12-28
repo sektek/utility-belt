@@ -41,16 +41,16 @@ export class DelegatingOptionalProvider<
   #delegateMap: Map<string, OptionalProviderFn<R, T>>;
   #defaultDelegate: OptionalProviderFn<R, T>;
 
-  constructor(options: DelegatingOptionalProviderOptions<R, T>) {
-    this.#selector = getComponent(options.selector, 'get');
+  constructor(opts: DelegatingOptionalProviderOptions<R, T>) {
+    this.#selector = getComponent(opts.selector, 'get');
     this.#delegateMap = new Map(
-      Object.entries(options.delegates).map(([key, component]) => [
+      Object.entries(opts.delegates).map(([key, component]) => [
         key,
         getComponent(component, 'get'),
       ]),
     );
     this.#defaultDelegate = getComponent(
-      options.default ?? (() => undefined),
+      opts.default ?? (() => undefined),
       'get',
     );
   }
