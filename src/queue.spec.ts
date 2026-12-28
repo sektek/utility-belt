@@ -233,7 +233,7 @@ describe('Queue', function () {
   });
 
   describe('lifecycle events', function () {
-    it('should emit service:started on start()', function () {
+    it('emits service:started only when restarting a stopped queue', async function () {
       const queue = new Queue<number>();
       const started = sinon.fake();
       const startError = sinon.fake();
@@ -241,6 +241,17 @@ describe('Queue', function () {
       queue.on(SERVICE_START_ERROR, startError);
 
       queue.start();
+      queue.start();
+      expect(started).to.not.have.been.called;
+
+      await queue.stop();
+      queue.start();
+      queue.start();
+      await queue.add(42);
+
+      const items = queue[Symbol.asyncIterator]();
+      expect(await items.next()).to.deep.equal({ value: 42, done: false });
+      await items.return();
 
       expect(started).to.have.been.calledOnce;
       expect(startError).to.not.have.been.called;
