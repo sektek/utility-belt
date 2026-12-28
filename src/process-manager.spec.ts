@@ -57,57 +57,60 @@ describe('ProcessManager', function () {
   });
 
   describe('phase execution strategies', function () {
-    const cases = [
-      { label: 'startup', overrideStart: true, overrideStop: false },
-      { label: 'shutdown', overrideStart: false, overrideStop: true },
-      {
-        label: 'startup and shutdown',
-        overrideStart: true,
-        overrideStop: true,
-      },
-    ];
-
-    for (const { label, overrideStart, overrideStop } of cases) {
-      it(`overrides ${label} independently`, async function () {
-        const calls: string[] = [];
-        const startStrategy = {
-          label: 'startup',
-          execute(tasks: Parameters<ExecutionStrategyFn>[0]) {
-            calls.push(this.label);
-            return serialExecutionStrategy(tasks);
-          },
-        };
-        const stopStrategy: ExecutionStrategyFn = tasks => {
-          calls.push('shutdown');
+    async function checkPhaseStrategies(
+      overrideStart: boolean,
+      overrideStop: boolean,
+    ) {
+      const calls: string[] = [];
+      const startStrategy = {
+        label: 'startup',
+        execute(tasks: Parameters<ExecutionStrategyFn>[0]) {
+          calls.push(this.label);
           return serialExecutionStrategy(tasks);
-        };
-        manager = new ProcessManager({
-          name: 'test',
-          executionStrategy: tasks => {
-            calls.push('shared');
-            return serialExecutionStrategy(tasks);
-          },
-          startExecutionStrategy: overrideStart ? startStrategy : undefined,
-          stopExecutionStrategy: overrideStop ? stopStrategy : undefined,
-        });
-        const start = sinon.stub().resolves();
-        const stop = sinon.stub().resolves();
-        manager.add(emitting({ start, stop }));
-        startStrategy.execute = () => {
-          throw new Error('startup strategy was resolved again');
-        };
-
-        await manager.start();
-        await manager.stop();
-
-        expect(start.calledOnce).to.be.true;
-        expect(stop.calledOnce).to.be.true;
-        expect(calls).to.deep.equal([
-          overrideStart ? 'startup' : 'shared',
-          overrideStop ? 'shutdown' : 'shared',
-        ]);
+        },
+      };
+      const stopStrategy: ExecutionStrategyFn = tasks => {
+        calls.push('shutdown');
+        return serialExecutionStrategy(tasks);
+      };
+      manager = new ProcessManager({
+        name: 'test',
+        executionStrategy: tasks => {
+          calls.push('shared');
+          return serialExecutionStrategy(tasks);
+        },
+        startExecutionStrategy: overrideStart ? startStrategy : undefined,
+        stopExecutionStrategy: overrideStop ? stopStrategy : undefined,
       });
+      const start = sinon.stub().resolves();
+      const stop = sinon.stub().resolves();
+      manager.add(emitting({ start, stop }));
+      startStrategy.execute = () => {
+        throw new Error('startup strategy was resolved again');
+      };
+
+      await manager.start();
+      await manager.stop();
+
+      expect(start.calledOnce).to.be.true;
+      expect(stop.calledOnce).to.be.true;
+      expect(calls).to.deep.equal([
+        overrideStart ? 'startup' : 'shared',
+        overrideStop ? 'shutdown' : 'shared',
+      ]);
     }
+
+    it('overrides only startup', async function () {
+      await checkPhaseStrategies(true, false);
+    });
+
+    it('overrides only shutdown', async function () {
+      await checkPhaseStrategies(false, true);
+    });
+
+    it('overrides both phases', async function () {
+      await checkPhaseStrategies(true, true);
+    });
 
     it('uses the shutdown strategy for startup rollback', async function () {
       const calls: string[] = [];
