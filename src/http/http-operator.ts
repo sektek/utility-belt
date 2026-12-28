@@ -127,10 +127,9 @@ export class HttpOperator<T = void>
     }
 
     this.#timeout = opts.timeout ?? 0;
-    this.sendRequest = getComponent<
-      HttpRequestSenderComponent,
-      HttpRequestSenderFn
-    >(opts.requestSender, 'send', { default: request => fetch(request) });
+    this.sendRequest = getComponent(opts.requestSender, 'send', {
+      default: fetch,
+    });
   }
 
   async perform(arg: T): Promise<Response> {
