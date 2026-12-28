@@ -120,7 +120,9 @@ export class ProcessManager
     const sharedStrategy = getComponent<
       ExecutionStrategyComponent,
       ExecutionStrategyFn
-    >(opts.executionStrategy ?? serialExecutionStrategy, 'execute');
+    >(opts.executionStrategy, 'execute', {
+      default: serialExecutionStrategy,
+    });
     this.startExecutionStrategy = opts.startExecutionStrategy
       ? getComponent<ExecutionStrategyComponent, ExecutionStrategyFn>(
           opts.startExecutionStrategy,
