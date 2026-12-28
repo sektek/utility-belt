@@ -674,6 +674,69 @@ describe('ProcessManager', function () {
   });
 
   describe('idempotency', function () {
+    async function checkReentrantTransition(phase: 'start' | 'stop') {
+      const error = new Error('strategy failure');
+      const success = sinon.fake();
+      const failure = sinon.fake();
+      const operation = sinon.stub().resolves();
+      let runs = 0;
+      let reentered: Promise<void> | undefined;
+      const strategy: ExecutionStrategyFn = tasks => {
+        if (++runs === 1) {
+          reentered = manager![phase]();
+          throw error;
+        }
+        return serialExecutionStrategy(tasks);
+      };
+
+      manager = new ProcessManager({
+        name: 'test',
+        startExecutionStrategy: phase === 'start' ? strategy : undefined,
+        stopExecutionStrategy: phase === 'stop' ? strategy : undefined,
+      });
+      manager.on(
+        phase === 'start' ? SERVICE_STARTED : SERVICE_STOPPED,
+        success,
+      );
+      manager.on(
+        phase === 'start' ? SERVICE_START_ERROR : SERVICE_STOP_ERROR,
+        failure,
+      );
+      manager.add(
+        emitting(
+          phase === 'start' ? { start: operation } : { stop: operation },
+        ),
+      );
+
+      const transition = manager[phase]();
+      const results = await Promise.allSettled([transition, reentered]);
+      expect(reentered).to.equal(transition);
+      expect(results).to.deep.equal([
+        { status: 'rejected', reason: error },
+        { status: 'rejected', reason: error },
+      ]);
+      expect(runs).to.equal(1);
+      expect(failure.calledOnceWithExactly(error)).to.be.true;
+      expect(success.called).to.be.false;
+      expect(operation.called).to.be.false;
+
+      const retry = manager[phase]();
+      await retry;
+      expect(manager[phase]()).to.not.equal(retry);
+      expect(runs).to.equal(2);
+      expect(failure.calledOnce).to.be.true;
+      expect(success.calledOnce).to.be.true;
+      expect(operation.calledOnce).to.be.true;
+    }
+
+    it('shares the pending start during synchronous strategy reentry', async function () {
+      await checkReentrantTransition('start');
+    });
+
+    it('shares the pending stop during synchronous strategy reentry', async function () {
+      await checkReentrantTransition('stop');
+    });
+
     it('shares one run between concurrent stop calls', async function () {
       const stop = sinon.stub().callsFake(() => delay(10));
       const stopped = sinon.fake();
