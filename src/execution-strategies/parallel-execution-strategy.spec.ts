@@ -29,13 +29,23 @@ describe('ParallelStrategy', function () {
 
   it('should execute all handlers in parallel', async function () {
     const obj = { foo: 'bar' };
-    const handler1 = fake();
-    const handler2 = fake();
+    const order: string[] = [];
+    const handler1 = fake(async () => {
+      order.push('first started');
+      await new Promise<void>(resolve => setImmediate(resolve));
+      order.push('first finished');
+    });
+    const handler2 = fake(() => order.push('second ran'));
 
     await parallelExecutionStrategy.execute([handler1, handler2], obj);
 
     expect(handler1).to.have.been.calledOnceWith(obj);
     expect(handler2).to.have.been.calledOnceWith(obj);
+    expect(order).to.deep.equal([
+      'first started',
+      'second ran',
+      'first finished',
+    ]);
   });
 
   it('should throw an error if any handler fails', async function () {
