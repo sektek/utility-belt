@@ -32,14 +32,23 @@ export type ProcessManagerOptions = ServiceOptions &
   StartableOptions &
   StoppableOptions & {
     /**
-     * The execution strategy to use when starting and stopping services.
+     * The shared execution strategy for phases without an override.
      * Accepts either an `ExecutionStrategy` object or a plain function.
      * Defaults to serial execution.
      */
     executionStrategy?: ExecutionStrategyComponent;
     /**
+     * The execution strategy for startup. Defaults to the shared strategy.
+     */
+    startExecutionStrategy?: ExecutionStrategyComponent;
+    /**
+     * The execution strategy for shutdown and startup rollback.
+     * Defaults to the shared strategy.
+     */
+    stopExecutionStrategy?: ExecutionStrategyComponent;
+    /**
      * When `true` and a service fails to start, the services that had already
-     * started successfully are stopped (using the same execution strategy and
+     * started successfully are stopped (using the shutdown execution strategy and
      * stop timeout as a regular stop) before the start failure is rethrown.
      * Services whose `start()` rejected or never ran are not stopped. A failure
      * while stopping is reported but never replaces the original start failure.
@@ -91,7 +100,8 @@ export class ProcessManager
 {
   declare readonly [EMITTED_EVENTS]: ProcessManagerEvents;
 
-  #executionStrategy: ExecutionStrategyFn;
+  private readonly startExecutionStrategy: ExecutionStrategyFn;
+  private readonly stopExecutionStrategy: ExecutionStrategyFn;
   #maxStartWaitMs: number;
   #maxStopWaitMs: number;
   #stopOnError: boolean;
@@ -107,10 +117,22 @@ export class ProcessManager
   constructor(opts: ProcessManagerOptions) {
     super(opts);
 
-    this.#executionStrategy = getComponent(
-      opts.executionStrategy ?? serialExecutionStrategy,
-      'execute',
-    );
+    const sharedStrategy = getComponent<
+      ExecutionStrategyComponent,
+      ExecutionStrategyFn
+    >(opts.executionStrategy ?? serialExecutionStrategy, 'execute');
+    this.startExecutionStrategy = opts.startExecutionStrategy
+      ? getComponent<ExecutionStrategyComponent, ExecutionStrategyFn>(
+          opts.startExecutionStrategy,
+          'execute',
+        )
+      : sharedStrategy;
+    this.stopExecutionStrategy = opts.stopExecutionStrategy
+      ? getComponent<ExecutionStrategyComponent, ExecutionStrategyFn>(
+          opts.stopExecutionStrategy,
+          'execute',
+        )
+      : sharedStrategy;
     this.#maxStartWaitMs = opts.maxStartWaitMs ?? Infinity;
     this.#maxStopWaitMs = opts.maxStopWaitMs ?? Infinity;
     this.#stopOnError = opts.stopOnError ?? false;
@@ -236,7 +258,7 @@ export class ProcessManager
     const started: Startable[] = [];
     logger.info('starting services', { count: this.#startables.size });
     try {
-      await this.#executionStrategy(
+      await this.startExecutionStrategy(
         [...this.#startables].map(
           s => () =>
             this.#withTimeout(
@@ -343,7 +365,7 @@ export class ProcessManager
     const stoppables = [...services];
     logger.info('stopping services', { count: stoppables.length });
     try {
-      await this.#executionStrategy(
+      await this.stopExecutionStrategy(
         stoppables.map(
           s => () =>
             this.#withTimeout(
