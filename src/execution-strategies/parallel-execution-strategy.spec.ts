@@ -35,7 +35,9 @@ describe('ParallelStrategy', function () {
       await new Promise<void>(resolve => setImmediate(resolve));
       order.push('first finished');
     });
-    const handler2 = fake(() => order.push('second ran'));
+    const handler2 = fake(async () => {
+      order.push('second ran');
+    });
 
     await parallelExecutionStrategy.execute([handler1, handler2], obj);
 
