@@ -110,9 +110,12 @@ export class HttpOperator<T = void>
     }
 
     this.#timeout = opts.timeout ?? 0;
-    this.fetch = getComponent(opts.httpClient, 'fetch', {
-      default: fetch,
+    const globalFetch = globalThis.fetch;
+    const client: HttpClientFn = getComponent(opts.httpClient, 'fetch', {
+      default: globalFetch,
     });
+    // Browser fetch requires the global receiver when called as a method.
+    this.fetch = client === globalFetch ? client.bind(globalThis) : client;
   }
 
   async perform(arg: T): Promise<Response> {
@@ -125,10 +128,9 @@ export class HttpOperator<T = void>
     });
     this.emit('request:created', arg, request);
 
-    const { fetch } = this;
     let response: Response;
     try {
-      response = await fetch(request);
+      response = await this.fetch(request);
     } catch (error) {
       this.emit('request:error', arg, request, error);
       throw error;
