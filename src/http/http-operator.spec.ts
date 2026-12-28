@@ -164,6 +164,95 @@ describe('HttpOperator', function () {
     });
   });
 
+  describe('request sender', function () {
+    it('dispatches the constructed request and emits the successful outcome', async function () {
+      const response = new Response('OK');
+      const sender = {
+        request: undefined as Request | undefined,
+        send(request: Request) {
+          this.request = request;
+          return response;
+        },
+      };
+      const created = sinon.fake();
+      const received = sinon.fake();
+      const timeoutSignal = new AbortController();
+      const timeout = sinon
+        .stub(AbortSignal, 'timeout')
+        .returns(timeoutSignal.signal);
+      const arg = { value: 'payload' };
+      try {
+        const operator = new HttpOperator<typeof arg>({
+          url,
+          method: 'POST',
+          timeout: 100,
+          headersProvider: () => ({ 'x-request': 'test' }),
+          requestSender: sender,
+        });
+        operator.on('request:created', created);
+        operator.on('response:received', received);
+
+        expect(await operator.perform(arg)).to.equal(response);
+        expect(timeout).to.have.been.calledOnceWithExactly(100);
+      } finally {
+        timeout.restore();
+      }
+
+      const request = sender.request!;
+      expect(request.url).to.equal(url);
+      expect(request.method).to.equal('POST');
+      expect(request.headers.get('x-request')).to.equal('test');
+      expect(await request.json()).to.deep.equal(arg);
+      expect(request.signal.aborted).to.be.false;
+      timeoutSignal.abort();
+      expect(request.signal.aborted).to.be.true;
+      expect(created).to.have.been.calledOnceWithExactly(arg, request);
+      expect(received).to.have.been.calledOnceWithExactly(arg, response);
+      expect(created).to.have.been.calledBefore(received);
+    });
+
+    it('checks the status returned by the sender and reports response errors', async function () {
+      const response = new Response(null, { status: 503 });
+      const responseError = sinon.fake();
+      const operator = new HttpOperator({
+        url,
+        requestSender: async () => response,
+      });
+      operator.on('response:error', responseError);
+
+      const failure = await operator.perform().catch((error: unknown) => error);
+      expect(failure)
+        .to.be.instanceOf(Error)
+        .with.property('message', 'Unexpected status code: 503');
+      expect(responseError).to.have.been.calledOnceWithExactly(
+        undefined,
+        response,
+        failure,
+      );
+    });
+
+    it('reports the original sender rejection as a request error', async function () {
+      const error = new Error('dispatch failed');
+      const created = sinon.fake();
+      const requestError = sinon.fake();
+      const operator = new HttpOperator({
+        url,
+        requestSender: () => Promise.reject(error),
+      });
+      operator.on('request:created', created);
+      operator.on('request:error', requestError);
+
+      expect(
+        await operator.perform().catch((failure: unknown) => failure),
+      ).to.equal(error);
+      expect(requestError).to.have.been.calledOnceWithExactly(
+        undefined,
+        created.firstCall.args[1],
+        error,
+      );
+    });
+  });
+
   describe('customization', function () {
     it('should allow content-type to be specified', async function () {
       nock(baseUrl, {
