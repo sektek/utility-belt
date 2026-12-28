@@ -117,23 +117,16 @@ export class ProcessManager
   constructor(opts: ProcessManagerOptions) {
     super(opts);
 
-    const sharedStrategy = getComponent<
-      ExecutionStrategyComponent,
-      ExecutionStrategyFn
-    >(opts.executionStrategy, 'execute', {
-      default: serialExecutionStrategy,
-    });
+    const sharedStrategy: ExecutionStrategyFn = getComponent(
+      opts.executionStrategy,
+      'execute',
+      { default: serialExecutionStrategy },
+    );
     this.startExecutionStrategy = opts.startExecutionStrategy
-      ? getComponent<ExecutionStrategyComponent, ExecutionStrategyFn>(
-          opts.startExecutionStrategy,
-          'execute',
-        )
+      ? getComponent(opts.startExecutionStrategy, 'execute')
       : sharedStrategy;
     this.stopExecutionStrategy = opts.stopExecutionStrategy
-      ? getComponent<ExecutionStrategyComponent, ExecutionStrategyFn>(
-          opts.stopExecutionStrategy,
-          'execute',
-        )
+      ? getComponent(opts.stopExecutionStrategy, 'execute')
       : sharedStrategy;
     this.#maxStartWaitMs = opts.maxStartWaitMs ?? Infinity;
     this.#maxStopWaitMs = opts.maxStopWaitMs ?? Infinity;
