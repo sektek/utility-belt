@@ -13,13 +13,15 @@ export type ParallelExecutionStrategyOptions = {
   maxConcurrency?: number;
 };
 
+type ExecutorOptions = { maxConcurrency: number };
+
 class Executor {
   #maxConcurrency: number;
   #executing: ExecutionSet;
   #results: PromiseSettledResult<unknown>[];
 
-  constructor(maxConcurrency: number) {
-    this.#maxConcurrency = maxConcurrency;
+  constructor(opts: ExecutorOptions) {
+    this.#maxConcurrency = opts.maxConcurrency;
     this.#executing = new ExecutionSet();
     this.#results = [];
   }
@@ -83,7 +85,7 @@ export class ParallelExecutionStrategy<
     fns: Iterable<T> | AsyncIterable<T>,
     ...args: Parameters<T>
   ): Promise<void> {
-    const executor = new Executor(this.#maxConcurrency);
+    const executor = new Executor({ maxConcurrency: this.#maxConcurrency });
 
     if (Symbol.asyncIterator in Object(fns)) {
       for await (const fn of fns) {
