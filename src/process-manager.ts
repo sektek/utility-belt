@@ -57,6 +57,14 @@ export type ProcessManagerOptions = ServiceOptions &
     stopOnError?: boolean;
   };
 
+function createPendingTransition() {
+  let complete!: (result: Promise<void>) => void;
+  const promise = new Promise<void>(resolve => {
+    complete = resolve;
+  });
+  return { promise, complete };
+}
+
 /**
  * Manages the lifecycle of a collection of `Startable` and `Stoppable` services,
  * coordinating their start and stop calls via a pluggable execution strategy.
@@ -245,9 +253,10 @@ export class ProcessManager
       return Promise.resolve();
     }
 
-    this.#starting = this.#startOnce();
-
-    return this.#starting;
+    const pending = createPendingTransition();
+    this.#starting = pending.promise;
+    pending.complete(this.#startOnce());
+    return pending.promise;
   }
 
   async #startOnce(): Promise<void> {
@@ -326,9 +335,10 @@ export class ProcessManager
       return Promise.resolve();
     }
 
-    this.#stopping = this.#stopOnce();
-
-    return this.#stopping;
+    const pending = createPendingTransition();
+    this.#stopping = pending.promise;
+    pending.complete(this.#stopOnce());
+    return pending.promise;
   }
 
   async #stopOnce(): Promise<void> {
