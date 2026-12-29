@@ -3,6 +3,8 @@ import {
   BodySerializerFn,
   HeadersProviderComponent,
   HeadersProviderFn,
+  type HttpClientComponent,
+  type HttpClientFn,
   HttpEventService,
   HttpEventServiceEvents,
   UrlProviderComponent,
@@ -32,6 +34,8 @@ export type HttpOperatorOptions<T = void> = {
    * will be used based on the HTTP method.
    */
   bodySerializer?: BodySerializerComponent<T>;
+  /** Dispatches the constructed request. Defaults to the global Fetch API. */
+  httpClient?: HttpClientComponent;
   /** HTTP method to use for the request. Default is 'GET'. */
   method?: HttpMethod;
   /** Content-Type header value. Default is 'application/json'. */
@@ -53,7 +57,8 @@ const METHOD_DEFAULT_BODY_SERIALIZER: Record<HttpMethod, BodySerializerFn> = {
 };
 
 /**
- * HttpOperator is a class that performs HTTP requests using the Fetch API.
+ * Constructs HTTP requests, dispatches them and checks the response status.
+ * Dispatch uses the global Fetch API unless an HTTP client is supplied.
  */
 export class HttpOperator<T = void>
   extends TypedEventEmitter
@@ -66,6 +71,7 @@ export class HttpOperator<T = void>
   #method: HttpMethod;
   #urlProvider: UrlProviderFn<T>;
   #timeout: number;
+  private readonly fetch: HttpClientFn;
 
   constructor(opts: HttpOperatorOptions<T>) {
     super();
@@ -104,6 +110,12 @@ export class HttpOperator<T = void>
     }
 
     this.#timeout = opts.timeout ?? 0;
+    const globalFetch = globalThis.fetch;
+    const client: HttpClientFn = getComponent(opts.httpClient, 'fetch', {
+      default: globalFetch,
+    });
+    // Browser fetch requires the global receiver when called as a method.
+    this.fetch = client === globalFetch ? client.bind(globalThis) : client;
   }
 
   async perform(arg: T): Promise<Response> {
@@ -118,7 +130,7 @@ export class HttpOperator<T = void>
 
     let response: Response;
     try {
-      response = await fetch(request);
+      response = await this.fetch(request);
     } catch (error) {
       this.emit('request:error', arg, request, error);
       throw error;
