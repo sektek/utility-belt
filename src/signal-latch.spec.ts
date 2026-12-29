@@ -8,6 +8,8 @@ import {
   SignalLatch,
   type SignalLatchState,
   type SignalListener,
+  type StoreUpdateFn,
+  type UpdatingStore,
   noOp,
 } from './index.js';
 
@@ -42,22 +44,21 @@ checkTypes(async () => {
   named.on('signal:received', (key: string, name: number) => [key, name]);
 });
 
-class AtomicStore extends Map<string, SignalLatchState> {
-  override get(key: string): SignalLatchState | undefined {
-    return structuredClone(super.get(key));
-  }
+class AtomicStore implements UpdatingStore<SignalLatchState> {
+  private readonly values = new Map<string, SignalLatchState>();
 
-  compareAndSet(
-    key: string,
-    expected: SignalLatchState | undefined,
-    next: SignalLatchState | undefined,
-  ): boolean {
-    if (JSON.stringify(this.get(key)) !== JSON.stringify(expected))
-      return false;
-    if (next === undefined) this.delete(key);
-    else this.set(key, structuredClone(next));
-    return true;
-  }
+  get = (key: string) => structuredClone(this.values.get(key));
+
+  update: StoreUpdateFn<SignalLatchState> = (key, transition) => {
+    // An optimistic store can evaluate a transition more than once before committing.
+    transition(this.get(key));
+    const change = transition(this.get(key));
+    if (change?.type === 'delete') this.values.delete(key);
+    if (change?.type === 'set') {
+      this.values.set(key, structuredClone(change.value));
+    }
+    return change;
+  };
 }
 
 describe('SignalLatch', function () {
@@ -138,7 +139,7 @@ describe('SignalLatch', function () {
     await verifySharedAcquisition(new Map());
   });
 
-  it('records distinct signals once across instances sharing a compare-and-set store', async function () {
+  it('records distinct signals once when the store retries a transition', async function () {
     await verifySharedAcquisition(new AtomicStore());
   });
 
@@ -220,7 +221,9 @@ describe('SignalLatch', function () {
   });
 });
 
-async function verifySharedAcquisition(store: Map<string, SignalLatchState>) {
+async function verifySharedAcquisition(
+  store: Map<string, SignalLatchState> | UpdatingStore<SignalLatchState>,
+) {
   const opts = { keyProvider, signals: ['first', 'second'], store } as const;
   const one = new SignalLatch(opts);
   const two = new SignalLatch(opts);

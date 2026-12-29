@@ -4,10 +4,12 @@ import {
 } from './typed-event-emitter.js';
 import type { ProviderComponent, ProviderFn } from './types/provider.js';
 import type { ReadonlyStore, Store } from './types/store.js';
+import type { StoreChange, UpdatingStore } from './types/store-updater.js';
 import type { Predicate } from './types/predicate.js';
 import type { SyncProvider } from './types/sync-provider.js';
 import { getComponent } from './get-component.js';
 import { toError } from './errors/to-error.js';
+import { toUpdatingStore } from './local-updating-store.js';
 
 const DEFAULT_SIGNAL = '';
 const MAX_TIMER_DELAY = 2_147_483_647;
@@ -20,28 +22,6 @@ export type SignalLatchState = {
   readonly signals: ReadonlyArray<readonly [string, boolean]>;
   readonly deadline?: number;
 };
-
-/**
- * Storage for latch acquisitions by key. Multiple processes writing the same key
- * require atomic compare-and-set. All writers for a key must use that capability.
- */
-export interface SignalLatchStore extends Store<SignalLatchState> {
-  /**
-   * Atomically replace the stored record if it matches the expected record.
-   * An undefined expected record means the key must be absent. An undefined
-   * replacement deletes the key. Compare record values, including after serialization.
-   *
-   * @param key - The acquisition key.
-   * @param expected - The previously read record or undefined for an absent key.
-   * @param next - The replacement record or undefined to delete the key.
-   * @returns True if the change was committed, or false if the record differed.
-   */
-  compareAndSet?: (
-    key: string,
-    expected: SignalLatchState | undefined,
-    next: SignalLatchState | undefined,
-  ) => boolean | PromiseLike<boolean>;
-}
 
 /**
  * Receives a value carrying the acquisition key and attempts to record one signal.
@@ -63,8 +43,12 @@ export type SignalLatchOptions<T, Name extends string = never> = {
   signals?: readonly Name[];
   /** Time from acquisition to expiry, in positive whole milliseconds. */
   timeoutMs?: number;
-  /** Acquisition store. Defaults to a fresh Map. */
-  store?: SignalLatchStore;
+  /**
+   * Acquisition store. Defaults to a fresh Map. Ordinary stores serialize updates
+   * through the same object in one process. For other sharing scenarios, supply
+   * an updating store that coordinates all writes to those keys.
+   */
+  store?: Store<SignalLatchState> | UpdatingStore<SignalLatchState>;
 } & ([Name] extends [never] ? unknown : { signals: readonly Name[] });
 
 type SignalName<Name> = [Name] extends [never] ? void : Name;
@@ -83,15 +67,6 @@ export type SignalLatchEvents = {
   /** The background timer failed to read or update the store. */
   timeoutError: (key: string, error: Error) => void;
 };
-
-type Transition = (
-  current: SignalLatchState | undefined,
-) => SignalLatchState | null | undefined;
-
-const pendingWrites = new WeakMap<
-  SignalLatchStore,
-  Map<string, Promise<void>>
->();
 
 function signalNames(
   signals: readonly string[] | undefined,
@@ -146,9 +121,17 @@ function receive(
   return { ...state, signals, status };
 }
 
-function removeTerminal(state: SignalLatchState | undefined): null | undefined {
-  if (state && state.status !== 'latched') return null;
+function removeTerminal(
+  state: SignalLatchState | undefined,
+): StoreChange<SignalLatchState> | undefined {
+  if (state && state.status !== 'latched') return { type: 'delete' };
   return undefined;
+}
+
+function replaceState(
+  value: SignalLatchState | undefined,
+): StoreChange<SignalLatchState> | undefined {
+  return value === undefined ? undefined : { type: 'set', value };
 }
 
 /**
@@ -175,8 +158,7 @@ export class SignalLatch<T, const Name extends string = never>
   readonly store: ReadonlyStore<SignalSnapshot, T>;
 
   private readonly keyFor: ProviderFn<string, T>;
-  private readonly backingStore: SignalLatchStore;
-  private readonly compareAndSet?: SignalLatchStore['compareAndSet'];
+  private readonly backingStore: UpdatingStore<SignalLatchState>;
   private readonly names: readonly string[];
   private readonly signalListeners: ReadonlyMap<string, SignalListener<T>>;
   private readonly timeoutMs?: number;
@@ -194,9 +176,8 @@ export class SignalLatch<T, const Name extends string = never>
     this.keyFor = getComponent(opts.keyProvider, 'get', {
       name: 'keyProvider',
     });
-    this.backingStore = opts.store ?? new Map<string, SignalLatchState>();
-    this.compareAndSet = this.backingStore.compareAndSet?.bind(
-      this.backingStore,
+    this.backingStore = toUpdatingStore(
+      opts.store ?? new Map<string, SignalLatchState>(),
     );
     this.names = signalNames(opts.signals);
     if (
@@ -224,8 +205,11 @@ export class SignalLatch<T, const Name extends string = never>
    */
   async latch(value: T): Promise<boolean> {
     const key = await this.keyFor(value);
-    const next = await this.update(key, current => this.initialState(current));
-    if (!next) return false;
+    const change = await this.backingStore.update(key, current =>
+      replaceState(this.initialState(current)),
+    );
+    if (change?.type !== 'set') return false;
+    const next = change.value;
 
     if (next.deadline !== undefined) this.scheduleTimeout(key, next.deadline);
     this.emit('latched', key, new Map(next.signals));
@@ -271,8 +255,8 @@ export class SignalLatch<T, const Name extends string = never>
   async delete(value: T): Promise<boolean> {
     const key = await this.keyFor(value);
     const timer = this.timers.get(key);
-    const result = await this.update(key, removeTerminal);
-    if (result !== null) return false;
+    const change = await this.backingStore.update(key, removeTerminal);
+    if (change?.type !== 'delete') return false;
 
     this.clearTimeout(key, timer);
     return true;
@@ -301,8 +285,11 @@ export class SignalLatch<T, const Name extends string = never>
   private async record(value: T, name: string): Promise<void> {
     const key = await this.keyFor(value);
     const timer = this.timers.get(key);
-    const next = await this.update(key, current => receive(current, name));
-    if (!next) return;
+    const change = await this.backingStore.update(key, current =>
+      replaceState(receive(current, name)),
+    );
+    if (change?.type !== 'set') return;
+    const next = change.value;
 
     if (next.status === 'timedOut') {
       this.clearTimeout(key, timer);
@@ -338,10 +325,12 @@ export class SignalLatch<T, const Name extends string = never>
     }
 
     try {
-      const next = await this.update(key, current =>
-        this.expireAt(current, deadline),
+      const change = await this.backingStore.update(key, current =>
+        replaceState(this.expireAt(current, deadline)),
       );
-      if (next) this.emit('timeout', key, new Map(next.signals));
+      if (change?.type === 'set') {
+        this.emit('timeout', key, new Map(change.value.signals));
+      }
     } catch (error) {
       this.emit('timeoutError', key, toError(error));
     }
@@ -362,59 +351,5 @@ export class SignalLatch<T, const Name extends string = never>
       clearTimeout(timer);
       this.timers.delete(key);
     }
-  }
-
-  private async update(
-    key: string,
-    transition: Transition,
-  ): Promise<ReturnType<Transition>> {
-    if (this.compareAndSet) {
-      return this.updateAtomically(key, transition, this.compareAndSet);
-    }
-
-    let pending = pendingWrites.get(this.backingStore);
-    if (!pending) {
-      pending = new Map();
-      pendingWrites.set(this.backingStore, pending);
-    }
-
-    const previous = pending.get(key);
-    let release!: () => void;
-    const settled = new Promise<void>(resolve => (release = resolve));
-    pending.set(key, settled);
-    try {
-      await previous;
-      return await this.updateStore(key, transition);
-    } finally {
-      release();
-      if (pending.get(key) === settled) pending.delete(key);
-    }
-  }
-
-  private async updateAtomically(
-    key: string,
-    transition: Transition,
-    compareAndSet: NonNullable<SignalLatchStore['compareAndSet']>,
-  ): Promise<ReturnType<Transition>> {
-    while (true) {
-      const current = await this.backingStore.get(key);
-      const next = transition(current);
-      if (next === undefined) return undefined;
-      if (await compareAndSet(key, current, next ?? undefined)) return next;
-    }
-  }
-
-  private async updateStore(
-    key: string,
-    transition: Transition,
-  ): Promise<ReturnType<Transition>> {
-    const current = await this.backingStore.get(key);
-    const next = transition(current);
-    if (next === null) {
-      await this.backingStore.delete(key);
-    } else if (next !== undefined) {
-      await this.backingStore.set(key, next);
-    }
-    return next;
   }
 }
