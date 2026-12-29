@@ -110,17 +110,17 @@ export class ProcessManager
 
   private readonly startExecutionStrategy: ExecutionStrategyFn;
   private readonly stopExecutionStrategy: ExecutionStrategyFn;
-  #maxStartWaitMs: number;
-  #maxStopWaitMs: number;
-  #stopOnError: boolean;
-  #startables: Set<Startable> = new Set();
-  #stoppables: Set<Stoppable> = new Set();
+  private maxStartWaitMs: number;
+  private maxStopWaitMs: number;
+  private stopOnError: boolean;
+  private startables: Set<Startable> = new Set();
+  private stoppables: Set<Stoppable> = new Set();
   private removeSignalListeners: (() => void) | undefined;
-  #managesOwnSignals: boolean;
-  #started = false;
-  #stopped = false;
-  #starting: Promise<void> | undefined;
-  #stopping: Promise<void> | undefined;
+  private managesOwnSignals: boolean;
+  private started = false;
+  private stopped = false;
+  private starting: Promise<void> | undefined;
+  private stopping: Promise<void> | undefined;
 
   constructor(opts: ProcessManagerOptions) {
     super(opts);
@@ -136,14 +136,14 @@ export class ProcessManager
     this.stopExecutionStrategy = opts.stopExecutionStrategy
       ? getComponent(opts.stopExecutionStrategy, 'execute')
       : sharedStrategy;
-    this.#maxStartWaitMs = opts.maxStartWaitMs ?? Infinity;
-    this.#maxStopWaitMs = opts.maxStopWaitMs ?? Infinity;
-    this.#stopOnError = opts.stopOnError ?? false;
+    this.maxStartWaitMs = opts.maxStartWaitMs ?? Infinity;
+    this.maxStopWaitMs = opts.maxStopWaitMs ?? Infinity;
+    this.stopOnError = opts.stopOnError ?? false;
     if (opts.processManager) {
       opts.processManager.add(this);
-      this.#managesOwnSignals = false;
+      this.managesOwnSignals = false;
     } else {
-      this.#managesOwnSignals = true;
+      this.managesOwnSignals = true;
     }
   }
 
@@ -162,15 +162,15 @@ export class ProcessManager
 
     if (isStartable(service)) {
       logger.info('startable added', { service: serviceName });
-      this.#startables.add(service);
+      this.startables.add(service);
     }
 
     if (isStoppable(service)) {
       logger.info('stoppable added', { service: serviceName });
-      this.#stoppables.add(service);
-      this.#stopped = false;
-      if (this.#managesOwnSignals) {
-        this.#registerSignalListener();
+      this.stoppables.add(service);
+      this.stopped = false;
+      if (this.managesOwnSignals) {
+        this.registerSignalListener();
       }
     }
   }
@@ -181,19 +181,19 @@ export class ProcessManager
 
     if (isStartable(service)) {
       logger.info('startable removed', { service: serviceName });
-      this.#startables.delete(service);
+      this.startables.delete(service);
     }
 
     if (isStoppable(service)) {
       logger.info('stoppable removed', { service: serviceName });
-      this.#stoppables.delete(service);
-      if (this.#managesOwnSignals && this.#stoppables.size === 0) {
-        this.#unregisterSignalListener();
+      this.stoppables.delete(service);
+      if (this.managesOwnSignals && this.stoppables.size === 0) {
+        this.unregisterSignalListener();
       }
     }
   }
 
-  #registerSignalListener(): void {
+  private registerSignalListener(): void {
     if (this.removeSignalListeners) {
       return;
     }
@@ -216,7 +216,7 @@ export class ProcessManager
     };
   }
 
-  #unregisterSignalListener(): void {
+  private unregisterSignalListener(): void {
     this.removeSignalListeners?.();
     this.removeSignalListeners = undefined;
   }
@@ -245,37 +245,37 @@ export class ProcessManager
    * The rejection is emitted as `service:startError` and rethrown unchanged.
    */
   start(): Promise<void> {
-    if (this.#starting) {
-      return this.#starting;
+    if (this.starting) {
+      return this.starting;
     }
 
-    if (this.#started) {
+    if (this.started) {
       return Promise.resolve();
     }
 
     const pending = createPendingTransition();
-    this.#starting = pending.promise;
-    pending.complete(this.#startOnce());
+    this.starting = pending.promise;
+    pending.complete(this.startOnce());
     return pending.promise;
   }
 
-  async #startOnce(): Promise<void> {
+  private async startOnce(): Promise<void> {
     try {
-      await this.#runStart();
+      await this.runStart();
     } finally {
-      this.#starting = undefined;
+      this.starting = undefined;
     }
   }
 
-  async #runStart(): Promise<void> {
+  private async runStart(): Promise<void> {
     const logger = this.logger();
     const started: Startable[] = [];
-    logger.info('starting services', { count: this.#startables.size });
+    logger.info('starting services', { count: this.startables.size });
     try {
       await this.startExecutionStrategy(
-        [...this.#startables].map(
+        [...this.startables].map(
           s => () =>
-            this.#withTimeout(
+            this.withTimeout(
               async () => {
                 const serviceName = isNamed(s) ? s.name : undefined;
                 const startTime = Date.now();
@@ -288,23 +288,23 @@ export class ProcessManager
                   durationMs: duration,
                 });
               },
-              this.#maxStartWaitMs,
+              this.maxStartWaitMs,
               'start',
               s,
             ),
         ),
       );
     } catch (error) {
-      if (this.#stopOnError) {
-        await this.#rollBack(started);
+      if (this.stopOnError) {
+        await this.rollBack(started);
       }
 
       this.emit(SERVICE_START_ERROR, toError(error));
       throw error;
     }
 
-    this.#started = true;
-    this.#stopped = false;
+    this.started = true;
+    this.stopped = false;
     this.emit(SERVICE_STARTED);
   }
 
@@ -327,36 +327,36 @@ export class ProcessManager
    * The rejection is emitted as `service:stopError` and rethrown unchanged.
    */
   stop(): Promise<void> {
-    if (this.#stopping) {
-      return this.#stopping;
+    if (this.stopping) {
+      return this.stopping;
     }
 
-    if (this.#stopped) {
+    if (this.stopped) {
       return Promise.resolve();
     }
 
     const pending = createPendingTransition();
-    this.#stopping = pending.promise;
-    pending.complete(this.#stopOnce());
+    this.stopping = pending.promise;
+    pending.complete(this.stopOnce());
     return pending.promise;
   }
 
-  async #stopOnce(): Promise<void> {
+  private async stopOnce(): Promise<void> {
     try {
-      await this.#runStop();
+      await this.runStop();
     } finally {
-      this.#stopping = undefined;
+      this.stopping = undefined;
     }
   }
 
-  async #runStop(): Promise<void> {
-    this.#unregisterSignalListener();
-    await this.#stopServices(this.#stoppables);
-    this.#stopped = true;
-    this.#started = false;
+  private async runStop(): Promise<void> {
+    this.unregisterSignalListener();
+    await this.stopServices(this.stoppables);
+    this.stopped = true;
+    this.started = false;
   }
 
-  async #rollBack(started: Startable[]): Promise<void> {
+  private async rollBack(started: Startable[]): Promise<void> {
     const stoppables: Stoppable[] = [];
     for (const service of started) {
       if (isStoppable(service)) {
@@ -369,13 +369,13 @@ export class ProcessManager
     }
 
     try {
-      await this.#stopServices(stoppables);
+      await this.stopServices(stoppables);
     } catch (error) {
       this.logger().error('stopping started services failed', { error });
     }
   }
 
-  async #stopServices(services: Iterable<Stoppable>): Promise<void> {
+  private async stopServices(services: Iterable<Stoppable>): Promise<void> {
     const logger = this.logger();
     const stoppables = [...services];
     logger.info('stopping services', { count: stoppables.length });
@@ -383,7 +383,7 @@ export class ProcessManager
       await this.stopExecutionStrategy(
         stoppables.map(
           s => () =>
-            this.#withTimeout(
+            this.withTimeout(
               async () => {
                 const serviceName = isNamed(s) ? s.name : undefined;
                 const startTime = Date.now();
@@ -395,7 +395,7 @@ export class ProcessManager
                   durationMs: duration,
                 });
               },
-              this.#maxStopWaitMs,
+              this.maxStopWaitMs,
               'stop',
               s,
             ),
@@ -409,7 +409,7 @@ export class ProcessManager
     this.emit(SERVICE_STOPPED);
   }
 
-  async #withTimeout(
+  private async withTimeout(
     fn: () => PromiseLike<void> | void,
     maxWaitMs: number,
     phase: 'start' | 'stop',
