@@ -77,8 +77,8 @@ export type ProcessManagerOptions = ServiceOptions &
  * `Error`, and otherwise an `Error` wrapping it as its `cause`. Events of the
  * registered services are not forwarded.
  *
- * When constructed without a parent `processManager`, SIGTERM/SIGINT listeners
- * are registered lazily on the first `Stoppable` added, and removed again once
+ * When constructed without a parent `processManager` and the runtime supports
+ * process signals, SIGTERM/SIGINT listeners are registered lazily on the first `Stoppable` added, and removed again once
  * `remove()` leaves it with no `Stoppable` left to protect — so a manager that
  * never outlives its services never leaks process-level signal handles.
  *
@@ -107,7 +107,7 @@ export class ProcessManager
   #stopOnError: boolean;
   #startables: Set<Startable> = new Set();
   #stoppables: Set<Stoppable> = new Set();
-  #signalListener: (() => void) | undefined;
+  private removeSignalListeners: (() => void) | undefined;
   #managesOwnSignals: boolean;
   #started = false;
   #stopped = false;
@@ -186,21 +186,31 @@ export class ProcessManager
   }
 
   #registerSignalListener(): void {
-    if (this.#signalListener) {
+    if (this.removeSignalListeners) {
       return;
     }
-    this.#signalListener = this.stop.bind(this);
-    process.on('SIGTERM', this.#signalListener);
-    process.on('SIGINT', this.#signalListener);
+
+    const signalProcess = typeof process === 'undefined' ? undefined : process;
+    if (
+      typeof signalProcess?.on !== 'function' ||
+      typeof signalProcess.off !== 'function'
+    ) {
+      return;
+    }
+
+    const listener = this.stop.bind(this);
+    const removeListener = signalProcess.off.bind(signalProcess);
+    signalProcess.on('SIGTERM', listener);
+    signalProcess.on('SIGINT', listener);
+    this.removeSignalListeners = () => {
+      removeListener('SIGTERM', listener);
+      removeListener('SIGINT', listener);
+    };
   }
 
   #unregisterSignalListener(): void {
-    if (!this.#signalListener) {
-      return;
-    }
-    process.off('SIGTERM', this.#signalListener);
-    process.off('SIGINT', this.#signalListener);
-    this.#signalListener = undefined;
+    this.removeSignalListeners?.();
+    this.removeSignalListeners = undefined;
   }
 
   /**

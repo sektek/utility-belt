@@ -362,6 +362,61 @@ describe('ProcessManager', function () {
   });
 
   describe('signal handling', function () {
+    async function checkManualLifecycle(signalProcess: unknown) {
+      const start = sinon.stub().resolves();
+      const stop = sinon.stub().resolves();
+      const service = emitting({ start, stop });
+      const processStub = sinon
+        .stub(globalThis, 'process')
+        .value(signalProcess);
+      try {
+        manager = new ProcessManager({ name: 'test' });
+        manager.add(service);
+        await manager.start();
+        await manager.stop();
+        manager.remove(service);
+      } finally {
+        processStub.restore();
+      }
+      expect(start.calledOnce).to.be.true;
+      expect(stop.calledOnce).to.be.true;
+    }
+
+    it('supports manual lifecycle without a global process', async function () {
+      await checkManualLifecycle(undefined);
+    });
+
+    it('supports manual lifecycle when process.on is missing', async function () {
+      const off = sinon.fake();
+      await checkManualLifecycle({ off });
+      expect(off.called).to.be.false;
+    });
+
+    it('supports manual lifecycle when process.off is missing', async function () {
+      const on = sinon.fake();
+      await checkManualLifecycle({ on });
+      expect(on.called).to.be.false;
+    });
+
+    it('registers one listener per signal and removes both after the last stoppable', function () {
+      const term = process.listenerCount('SIGTERM');
+      const interrupt = process.listenerCount('SIGINT');
+      const first = emitting({ stop: sinon.stub().resolves() });
+      const second = emitting({ stop: sinon.stub().resolves() });
+      manager = new ProcessManager({ name: 'test' });
+      manager.add(first);
+      manager.add(second);
+
+      expect(process.listenerCount('SIGTERM')).to.equal(term + 1);
+      expect(process.listenerCount('SIGINT')).to.equal(interrupt + 1);
+
+      manager.remove(first);
+      manager.remove(second);
+
+      expect(process.listenerCount('SIGTERM')).to.equal(term);
+      expect(process.listenerCount('SIGINT')).to.equal(interrupt);
+    });
+
     it('calls stop when SIGTERM is received', async function () {
       const stop = sinon.stub().resolves();
       manager = new ProcessManager({ name: 'test' });
