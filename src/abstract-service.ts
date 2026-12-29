@@ -40,9 +40,9 @@ export type ServiceOptions = ComponentOptions & {
  *   registers with it. That manager installs SIGTERM/SIGINT listeners.
  *
  * The service emits the lifecycle events in {@link ServiceEvents}. The
- * default `start()` and `stop()` are no-ops that emit `service:started` and
- * `service:stopped`; they cannot fail, so they never emit
- * `service:startError` or `service:stopError`.
+ * default `start()` and `stop()` emit `service:started` and `service:stopped`
+ * when changing lifecycle state. Both operations are available from the
+ * initial state. Repeated calls within the same state have no effect.
  *
  * A subclass that overrides `start()` or `stop()` replaces the default and
  * must emit the events itself: `service:started`/`service:stopped` on
@@ -54,6 +54,8 @@ export abstract class AbstractService
   implements Service
 {
   declare readonly [EMITTED_EVENTS]: ServiceEvents;
+
+  private lifecycleState: 'initial' | 'started' | 'stopped' = 'initial';
 
   constructor(opts: ServiceOptions = {}) {
     super(opts);
@@ -69,18 +71,26 @@ export abstract class AbstractService
   }
 
   /**
-   * No-op start implementation that emits `service:started`. Subclasses override this
-   * to perform startup logic and must emit the lifecycle events themselves.
+   * Moves the default lifecycle to started and emits `service:started`.
+   * Subclasses overriding this method must handle startup and emit its outcome.
    */
   async start() {
+    if (this.lifecycleState === 'started') {
+      return;
+    }
+    this.lifecycleState = 'started';
     this.emit(SERVICE_STARTED);
   }
 
   /**
-   * No-op stop implementation that emits `service:stopped`. Subclasses override this
-   * to perform shutdown logic and must emit the lifecycle events themselves.
+   * Moves the default lifecycle to stopped and emits `service:stopped`.
+   * Subclasses overriding this method must handle shutdown and emit its outcome.
    */
   async stop() {
+    if (this.lifecycleState === 'stopped') {
+      return;
+    }
+    this.lifecycleState = 'stopped';
     this.emit(SERVICE_STOPPED);
   }
 }

@@ -122,6 +122,32 @@ describe('AbstractService', function () {
     });
   });
 
+  it('emits one outcome per transition across repeated and overlapping calls', async function () {
+    const service = new ConcreteService({ processManager: manager });
+    const outcomes: string[] = [];
+    service.on(SERVICE_STARTED, () => outcomes.push(SERVICE_STARTED));
+    service.on(SERVICE_STOPPED, () => outcomes.push(SERVICE_STOPPED));
+    service.once(SERVICE_STARTED, () => service.start());
+    service.once(SERVICE_STOPPED, () => service.stop());
+
+    await Promise.all([service.start(), service.start()]);
+    await service.start();
+    await Promise.all([service.stop(), service.stop()]);
+    await service.stop();
+
+    expect(outcomes).to.deep.equal([SERVICE_STARTED, SERVICE_STOPPED]);
+
+    await service.start();
+    await service.stop();
+
+    expect(outcomes).to.deep.equal([
+      SERVICE_STARTED,
+      SERVICE_STOPPED,
+      SERVICE_STARTED,
+      SERVICE_STOPPED,
+    ]);
+  });
+
   describe('overriding start() and stop()', function () {
     class SilentService extends AbstractService {
       async start() {}
