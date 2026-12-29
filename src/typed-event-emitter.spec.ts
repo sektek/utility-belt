@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 
 import {
+  type AnyEventListener,
   type EMITTED_EVENTS,
   type EventEmittingService,
   TypedEventEmitter,
@@ -25,12 +26,38 @@ class Counter
 const reset = Symbol('reset');
 
 class ResettableCounter extends Counter {
-  declare readonly [EMITTED_EVENTS]: CounterEvents & { [reset]: () => void };
+  declare readonly [EMITTED_EVENTS]: CounterEvents & {
+    [reset]: () => void;
+    '*': () => void;
+  };
 }
+
+const checkAnyListenerTypes: (
+  check: (emitter: TypedEventEmitter) => void,
+) => void = noOp;
+
+checkAnyListenerTypes(emitter => {
+  const observe: AnyEventListener = (event, ...args) => {
+    const name: string | symbol = event;
+    const values: unknown[] = args;
+    // @ts-expect-error Observers must narrow payload arguments before use.
+    const value: number = args[0];
+    expect([name, values, value]).to.have.length(3);
+  };
+  const context = {};
+  emitter.onAny(observe).onceAny(observe, context).offAny(observe, context);
+  // @ts-expect-error A catch-all listener receives a string or symbol.
+  observe(42);
+});
 
 const checkTypes: (check: (counter: ResettableCounter) => void) => void = noOp;
 
 checkTypes(counter => {
+  const chained: ResettableCounter = counter
+    .onAny(noOp)
+    .onceAny(noOp)
+    .offAny(noOp);
+  expect(chained).to.equal(counter);
   counter.once('error', (error, name) => name?.toUpperCase() ?? error.message);
   counter.listeners('changed')[0]('test', 1);
   // @ts-expect-error The arguments are in reverse order.
@@ -134,6 +161,192 @@ describe('TypedEventEmitter', function () {
     expect(counter.emit('changed', 3)).to.be.false;
     expect(listener.calledOnceWithExactly(2)).to.be.true;
     expect(listener.firstCall.thisValue).to.equal(context);
+  });
+
+  describe('catch-all listeners', function () {
+    it('observes string and symbol emissions after named listeners', function () {
+      const counter = new ResettableCounter();
+      const first = sinon.spy();
+      const second = sinon.spy();
+      const named = sinon.spy();
+      const literal = sinon.spy();
+      const failure = new Error('counter failed');
+      const context = {};
+
+      expect(counter.emit(reset)).to.be.false;
+      expect(counter.onAny(first)).to.equal(counter);
+      counter.on('error', named).on('*', literal).onAny(second, context);
+
+      expect(counter.emit('error', failure, 'test')).to.be.true;
+      expect(counter.emit(reset)).to.be.true;
+      expect(counter.emit('changed', 'other', 2)).to.be.true;
+      expect(first.args).to.deep.equal([
+        ['error', failure, 'test'],
+        [reset],
+        ['changed', 'other', 2],
+      ]);
+      expect(first.firstCall.args[1]).to.equal(failure);
+      expect(first.firstCall.thisValue).to.equal(counter);
+      expect(second.firstCall.thisValue).to.equal(context);
+      sinon.assert.callOrder(named, first, second);
+      sinon.assert.notCalled(literal);
+      expect(counter.emit('*')).to.be.true;
+      sinon.assert.calledOnceWithExactly(literal);
+      expect(first.lastCall.args).to.deep.equal(['*']);
+    });
+
+    it('removes original callbacks and filters their contexts', function () {
+      const counter = new TestCounter();
+      const first = {};
+      const second = {};
+      const listener = sinon.spy();
+
+      counter
+        .on('changed', listener)
+        .onAny(listener, first)
+        .onceAny(listener, first)
+        .onAny(listener, second);
+      expect(counter.offAny(listener, first)).to.equal(counter);
+      expect(counter.emit('changed', 1)).to.be.true;
+      expect(listener.args).to.deep.equal([[1], ['changed', 1]]);
+      expect(listener.thisValues).to.deep.equal([counter, second]);
+      counter
+        .onAny(listener, first)
+        .offAny(listener)
+        .onceAny(listener)
+        .offAny(listener, counter);
+      expect(counter.emit('changed', 2)).to.be.true;
+      expect(listener.lastCall.args).to.deep.equal([2]);
+      expect(listener.callCount).to.equal(3);
+    });
+
+    it('calls every once registration just once under reentrant emission', function () {
+      const counter = new TestCounter();
+      const context = {};
+      const first = sinon.spy(function () {
+        counter.emit('changed', 2);
+      });
+      const second = sinon.spy();
+
+      expect(counter.onceAny(first, context)).to.equal(counter);
+      counter.onceAny(second).onceAny(second);
+
+      expect(counter.emit('changed', 1)).to.be.true;
+      expect(counter.emit('changed', 3)).to.be.false;
+      expect(first.args).to.deep.equal([['changed', 1]]);
+      expect(first.firstCall.thisValue).to.equal(context);
+      expect(second.args).to.deep.equal([
+        ['changed', 2],
+        ['changed', 2],
+      ]);
+    });
+
+    it('isolates named listener introspection and removal', function () {
+      const counter = new ResettableCounter();
+      const observe = sinon.spy();
+      counter.on('changed', observe).onAny(observe).onceAny(observe);
+
+      expect(counter.eventNames()).to.deep.equal(['changed']);
+      expect(counter.listeners('changed')).to.deep.equal([observe]);
+      expect(counter.listenerCount('changed')).to.equal(1);
+
+      expect(counter.removeAllListeners('changed')).to.equal(counter);
+      expect(counter.eventNames()).to.be.empty;
+      expect(counter.listeners('changed')).to.be.empty;
+      expect(counter.listenerCount('changed')).to.equal(0);
+      expect(counter.emit(reset)).to.be.true;
+      expect(observe.args).to.deep.equal([[reset], [reset]]);
+      counter.onceAny(observe).on(reset, observe);
+      expect(counter.removeAllListeners()).to.equal(counter);
+      expect(counter.eventNames()).to.be.empty;
+      expect(counter.emit(reset)).to.be.false;
+    });
+
+    it('dispatches both groups before reporting synchronous failures', function () {
+      const counter = new ResettableCounter();
+      const report = sinon.spy();
+      const namedAfterThrow = sinon.spy();
+      const anyAfterThrow = sinon.spy();
+      const anyFailure = new Error('observer failed');
+      const observer = sinon.spy((event: string | symbol) => {
+        if (event === reset) throw anyFailure;
+      });
+      counter.emittedEventErrorHandler = report;
+      counter
+        .on(reset, () => {
+          throw undefined;
+        })
+        .on(reset, namedAfterThrow)
+        .onAny(observer)
+        .onAny(anyAfterThrow);
+
+      expect(counter.emit(reset)).to.be.true;
+      const [namedFailure] = report.firstCall.args;
+      expect(namedFailure).to.be.instanceOf(Error);
+      expect(namedFailure.cause).to.be.undefined;
+      expect(report.args).to.deep.equal([
+        [namedFailure, reset],
+        [anyFailure, reset],
+      ]);
+      expect(observer.args).to.deep.equal([
+        [reset],
+        ['emittedEvent:error', namedFailure, reset],
+        ['emittedEvent:error', anyFailure, reset],
+      ]);
+      expect(observer.firstCall.calledBefore(report.firstCall)).to.be.true;
+      expect(anyAfterThrow.args).to.deep.equal(observer.args.slice(1));
+      sinon.assert.notCalled(namedAfterThrow);
+    });
+
+    it('reports rejection after synchronous dispatch and contains diagnostic failures', async function () {
+      const counter = new ResettableCounter();
+      const failure = new Error('observer rejected');
+      const diagnosticFailure = new Error('diagnostic observer rejected');
+      const report = sinon.spy();
+      const rejectingObserver = sinon.spy(async (event: string | symbol) => {
+        throw event === reset ? failure : diagnosticFailure;
+      });
+      const throwingObserver = sinon.spy((event: string | symbol) => {
+        if (event === 'emittedEvent:error') throw diagnosticFailure;
+      });
+      const later = sinon.spy();
+      counter.emittedEventErrorHandler = report;
+      counter.on('emittedEvent:error', () => {
+        throw diagnosticFailure;
+      });
+      counter.onAny(rejectingObserver).onAny(throwingObserver).onAny(later);
+
+      expect(counter.emit(reset)).to.be.true;
+      sinon.assert.calledOnceWithExactly(later, reset);
+      sinon.assert.notCalled(report);
+      await setImmediate();
+
+      sinon.assert.calledOnceWithExactly(report, failure, reset);
+      expect(rejectingObserver.args).to.deep.equal([
+        [reset],
+        ['emittedEvent:error', failure, reset],
+      ]);
+      expect(throwingObserver.args).to.deep.equal(rejectingObserver.args);
+      sinon.assert.calledOnce(later);
+    });
+
+    it('gives a one-time observer the original event before its diagnostic', function () {
+      const counter = new TestCounter();
+      const observer = sinon.spy();
+      const diagnostic = sinon.spy();
+      const failure = new Error('named listener failed');
+      counter
+        .on('changed', () => {
+          throw failure;
+        })
+        .on('emittedEvent:error', diagnostic)
+        .onceAny(observer);
+
+      expect(counter.emit('changed', 1)).to.be.true;
+      sinon.assert.calledOnceWithExactly(observer, 'changed', 1);
+      sinon.assert.calledOnceWithExactly(diagnostic, failure, 'changed');
+      sinon.assert.callOrder(observer, diagnostic);
+    });
   });
 
   it('reports a listener throw and stops that dispatch', function () {
