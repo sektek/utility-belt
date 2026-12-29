@@ -53,8 +53,8 @@ type Node<T> = { value: T; next: Node<T> | null };
 /**
  * An async queue that implements {@link Collector} and `AsyncIterable`.
  *
- * Emits the lifecycle events in {@link ServiceEvents}: `service:started`
- * after `start()`, `service:stopped` once `stop()` has drained the queue, and
+ * A new queue accepts items immediately. It emits `service:started` when
+ * restarted, `service:stopped` once `stop()` has drained the queue, and
  * `service:stopError` with the original error when `stop()` times out.
  * `start()` cannot fail, so `service:startError` is never emitted.
  *
@@ -145,7 +145,14 @@ export class Queue<T>
     this.#size++;
   }
 
+  /**
+   * Restarts a stopped queue and emits `service:started`.
+   * Calling this method while running has no effect.
+   */
   start() {
+    if (this.#running) {
+      return;
+    }
     this.#running = true;
     this.emit(SERVICE_STARTED);
   }
