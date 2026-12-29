@@ -126,12 +126,18 @@ Use `onAny(listener, context?)` to observe each emission from a
 `TypedEventEmitter` without knowing its event map. The exported
 `AnyEventListener` type receives the emitted string or symbol followed by the
 original arguments as `unknown[]`. Named listeners still infer their payloads
-from the emitter's event map. The string `'*'` is an ordinary event name.
+from the emitter's event map. Numeric event keys appear as strings to observers
+and in failure diagnostics. The string `'*'` is an ordinary event name.
 
 ```ts
-import type { AnyEventListener, TypedEventEmitter } from '@sektek/utility-belt';
+import type { AnyEventListener } from '@sektek/utility-belt';
 
-function observe(emitter: TypedEventEmitter, listener: AnyEventListener) {
+interface ObservableEmitter {
+  onAny(listener: AnyEventListener): void;
+  offAny(listener: AnyEventListener): void;
+}
+
+function observe(emitter: ObservableEmitter, listener: AnyEventListener) {
   emitter.onAny(listener);
   return () => emitter.offAny(listener);
 }

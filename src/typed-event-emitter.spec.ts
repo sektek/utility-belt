@@ -7,6 +7,7 @@ import {
   type AnyEventListener,
   type EMITTED_EVENTS,
   type EventEmittingService,
+  ProcessManager,
   TypedEventEmitter,
   noOp,
 } from './index.js';
@@ -32,12 +33,22 @@ class ResettableCounter extends Counter {
   };
 }
 
+interface ObservableEmitter {
+  onAny(listener: AnyEventListener): void;
+  offAny(listener: AnyEventListener): void;
+}
+
+function observe(emitter: ObservableEmitter, listener: AnyEventListener) {
+  emitter.onAny(listener);
+  return () => emitter.offAny(listener);
+}
+
 const checkAnyListenerTypes: (
   check: (emitter: TypedEventEmitter) => void,
 ) => void = noOp;
 
 checkAnyListenerTypes(emitter => {
-  const observe: AnyEventListener = (event, ...args) => {
+  const listener: AnyEventListener = (event, ...args) => {
     const name: string | symbol = event;
     const values: unknown[] = args;
     // @ts-expect-error Observers must narrow payload arguments before use.
@@ -45,9 +56,10 @@ checkAnyListenerTypes(emitter => {
     expect([name, values, value]).to.have.length(3);
   };
   const context = {};
-  emitter.onAny(observe).onceAny(observe, context).offAny(observe, context);
+  emitter.onAny(listener).onceAny(listener, context).offAny(listener, context);
+  observe(new ProcessManager({}), listener)();
   // @ts-expect-error A catch-all listener receives a string or symbol.
-  observe(42);
+  listener(42);
 });
 
 const checkTypes: (check: (counter: ResettableCounter) => void) => void = noOp;
@@ -164,6 +176,38 @@ describe('TypedEventEmitter', function () {
   });
 
   describe('catch-all listeners', function () {
+    it('uses string event names for numeric keys in observations and diagnostics', async function () {
+      class NumericEmitter extends TypedEventEmitter {
+        declare readonly [EMITTED_EVENTS]: { 42: (value: number) => void };
+      }
+
+      const emitter = new NumericEmitter();
+      const observer = sinon.spy();
+      const report = sinon.spy();
+      const syncFailure = new Error('numeric listener threw');
+      const asyncFailure = new Error('numeric listener rejected');
+      const named = sinon.stub().throws(syncFailure);
+      emitter.emittedEventErrorHandler = report;
+      emitter.onAny(observer).once(42, named);
+
+      expect(emitter.emit(42, 1)).to.be.true;
+      sinon.assert.calledOnceWithExactly(named, 1);
+      emitter.once(42, sinon.stub().rejects(asyncFailure));
+      expect(emitter.emit(42, 2)).to.be.true;
+      await setImmediate();
+
+      expect(observer.args).to.deep.equal([
+        ['42', 1],
+        ['emittedEvent:error', syncFailure, '42'],
+        ['42', 2],
+        ['emittedEvent:error', asyncFailure, '42'],
+      ]);
+      expect(report.args).to.deep.equal([
+        [syncFailure, '42'],
+        [asyncFailure, '42'],
+      ]);
+    });
+
     it('observes string and symbol emissions after named listeners', function () {
       const counter = new ResettableCounter();
       const first = sinon.spy();
