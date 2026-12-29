@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.1](https://github.com/sektek/utility-belt/compare/v0.6.0...v0.6.1) (2026-12-29)
+
+### Features
+
+* **http-operator:** allow replacing fetch independently ([#121](https://github.com/sektek/utility-belt/issues/121)) ([a9ad640](https://github.com/sektek/utility-belt/commit/a9ad640c0543b1f941adda3057d6cd8c10c57662))
+* **process-manager:** allow independent startup and shutdown strategies ([#116](https://github.com/sektek/utility-belt/issues/116)) ([7860b1e](https://github.com/sektek/utility-belt/commit/7860b1efda5b0d11216a1ab92be22c32817033db))
+
+### Bug Fixes
+
+* **abstract-service:** deduplicate default service transitions ([#120](https://github.com/sektek/utility-belt/issues/120)) ([eb9ddb7](https://github.com/sektek/utility-belt/commit/eb9ddb745b89c72c66967e8f02db16a1517b61bd))
+* **process-manager:** guard process signal access ([#117](https://github.com/sektek/utility-belt/issues/117)) ([47a0ac6](https://github.com/sektek/utility-belt/commit/47a0ac6c7ce7541056f5aede185ada2abe50f074))
+* **process-manager:** publish in-flight transitions before invoking strategies ([#118](https://github.com/sektek/utility-belt/issues/118)) ([f33452a](https://github.com/sektek/utility-belt/commit/f33452a59b7bafddb772d41578d6822fa9fc38ab))
+* **queue:** skip redundant queue starts ([#119](https://github.com/sektek/utility-belt/issues/119)) ([95cc2a2](https://github.com/sektek/utility-belt/commit/95cc2a2d8625b7c89c99b97d9106c0c3bb08e9ff))
+
 ## [0.6.0](https://github.com/sektek/utility-belt/compare/v0.5.0...v0.6.0) (2026-12-27)
 
 ### ⚠ BREAKING CHANGES
