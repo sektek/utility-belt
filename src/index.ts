@@ -14,6 +14,7 @@ export * from './predicates/index.js';
 export * from './process-manager.js';
 export * from './providers/index.js';
 export * from './queue.js';
+export * from './signal-latch.js';
 export * from './sleep.js';
 export * from './take.js';
 export {

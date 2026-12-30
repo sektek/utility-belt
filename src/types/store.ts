@@ -1,6 +1,15 @@
 import { IterableProviderFn } from './iterable-provider.js';
 import { MutatorFn } from './mutator.js';
+import { OptionalProvider } from './optional-provider.js';
 import { PredicateFn } from './predicate.js';
+
+/**
+ * A lookup-only store view. A missing key yields `undefined`.
+ *
+ * @template T - The stored value.
+ * @template K - The lookup key.
+ */
+export type ReadonlyStore<T, K = string> = Readonly<OptionalProvider<T, K>>;
 
 type StoreProviderOptions<T> = {
   /**

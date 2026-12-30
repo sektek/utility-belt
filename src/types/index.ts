@@ -20,6 +20,7 @@ export * from './startable.js';
 export * from './startable-options.js';
 export * from './stoppable.js';
 export * from './stoppable-options.js';
+export * from './store-updater.js';
 export * from './store.js';
 export * from './sync-iterable-provider.js';
 export * from './sync-provider.js';
