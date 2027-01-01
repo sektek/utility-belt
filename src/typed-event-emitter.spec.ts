@@ -175,6 +175,50 @@ describe('TypedEventEmitter', function () {
     expect(listener.firstCall.thisValue).to.equal(context);
   });
 
+  describe('listener contexts', function () {
+    const defaultContexts = [undefined, null, false, 0, 0n, NaN, ''];
+
+    it('uses the emitter as the receiver for falsy named and catch-all contexts', function () {
+      for (const context of defaultContexts) {
+        const emitter = new TestCounter();
+        const named = sinon.spy();
+        const catchAll = sinon.spy();
+        emitter
+          .on('changed', named, context)
+          .once('changed', named, context)
+          .onAny(catchAll, context)
+          .onceAny(catchAll, context);
+
+        emitter.emit('changed', 1);
+
+        expect(named.thisValues).to.deep.equal([emitter, emitter]);
+        expect(catchAll.thisValues).to.deep.equal([emitter, emitter]);
+      }
+    });
+
+    it('removes named and catch-all callbacks across receivers for a falsy context', function () {
+      for (const context of defaultContexts) {
+        const emitter = new TestCounter();
+        const removed = sinon.spy();
+        const retained = sinon.spy();
+        const receiver = {};
+        emitter
+          .on('changed', removed)
+          .once('changed', removed, receiver)
+          .onAny(removed)
+          .onceAny(removed, receiver)
+          .on('changed', retained)
+          .onAny(retained);
+
+        emitter.off('changed', removed, context).offAny(removed, context);
+        emitter.emit('changed', 1);
+
+        sinon.assert.notCalled(removed);
+        expect(retained.args).to.deep.equal([[1], ['changed', 1]]);
+      }
+    });
+  });
+
   describe('catch-all listeners', function () {
     it('uses string event names for numeric keys in observations and diagnostics', async function () {
       class NumericEmitter extends TypedEventEmitter {

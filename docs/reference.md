@@ -147,9 +147,13 @@ function observe(emitter: ObservableEmitter, listener: AnyEventListener) {
   first time. If a named listener emits a nested event, the nested event reaches
   observers before the outer event reaches them.
 - `offAny(listener, context?)` removes matching persistent and one-time
-  registrations by the original callback. A truthy context limits removal to
-  registrations with that context. The registration context defaults to the
-  emitter, and all three methods return the emitter for chaining.
+  registrations by the original callback. All three methods return the emitter
+  for chaining.
+- Named and catch-all listeners share EventEmitter3's context rules. Registration
+  uses the emitter as the receiver when the context is omitted or falsy, such as
+  `null`, `false`, `0`, or `''`. Removal with an omitted or falsy context
+  matches the callback across all receivers. A truthy context limits removal to
+  registrations with that receiver.
 - Dispatch runs named listeners first, then catch-all listeners, synchronously in
   registration order within each group. Observers receive events even when there
   are zero named listeners. `emit` returns `true` if either group had listeners

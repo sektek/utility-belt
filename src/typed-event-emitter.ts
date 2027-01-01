@@ -47,6 +47,9 @@ export declare const EMITTED_EVENTS: unique symbol;
  * Intersect with the parent map when adding events in a derived class.
  * Listener return values are observed for promise rejections. Rejections are
  * reported asynchronously without delaying emit or subsequent listeners.
+ * Named and catch-all listeners use EventEmitter3 context semantics. Omitted
+ * and falsy registration contexts use this emitter as the receiver. Omitted
+ * and falsy removal contexts match listeners registered with any receiver.
  *
  * @example
  * ```ts
@@ -99,7 +102,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
    * Observes every emitted event, including diagnostics, after its named listeners.
    *
    * @param listener - Receives the event name followed by the original arguments.
-   * @param context - The listener's `this` value. Defaults to this emitter.
+   * @param context - The listener's `this` value. Omitted or falsy values use this emitter.
    * @returns This emitter.
    * @throws {TypeError} If the listener is not a function.
    */
@@ -117,7 +120,8 @@ export abstract class TypedEventEmitter extends EventEmitter {
    * Removes matching catch-all registrations made with the original callback.
    *
    * @param listener - The listener passed to `onAny` or `onceAny`.
-   * @param context - When truthy, limits removal to this context.
+   * @param context - A truthy value restricts removal to this context. Omitted
+   * or falsy values remove every registration of the callback.
    * @returns This emitter.
    */
   offAny(listener: AnyEventListener, context?: unknown): this {
@@ -138,7 +142,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
    * Observes the first event to reach the catch-all listeners.
    *
    * @param listener - Receives the event name followed by the original arguments.
-   * @param context - The listener's `this` value. Defaults to this emitter.
+   * @param context - The listener's `this` value. Omitted or falsy values use this emitter.
    * @returns This emitter.
    * @throws {TypeError} If the listener is not a function.
    */
