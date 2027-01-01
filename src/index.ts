@@ -17,6 +17,7 @@ export * from './queue.js';
 export * from './sleep.js';
 export * from './take.js';
 export {
+  type AnyEventListener,
   TypedEventEmitter,
   type EMITTED_EVENTS,
   type EmittedEventErrorHandler,

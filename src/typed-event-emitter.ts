@@ -9,6 +9,29 @@ type SharedEvents = {
 
 type WithSharedEvents<M extends EventMap> = M & SharedEvents;
 
+type EventKey = string | symbol | number;
+
+function eventName(event: EventKey): string | symbol {
+  return typeof event === 'number' ? String(event) : event;
+}
+
+/**
+ * Observes an emission without depending on the emitter's event map.
+ *
+ * @param event - The emitted string or symbol. Numeric keys are given as strings.
+ * @param args - The original listener arguments in order.
+ */
+export type AnyEventListener = (
+  event: string | symbol,
+  ...args: unknown[]
+) => void;
+
+type AnyListenerRegistration = {
+  listener: AnyEventListener;
+  once: boolean;
+  called: boolean;
+};
+
 /** Receives a listener failure and the event that triggered it. */
 export type EmittedEventErrorHandler = (
   error: Error,
@@ -24,6 +47,9 @@ export declare const EMITTED_EVENTS: unique symbol;
  * Intersect with the parent map when adding events in a derived class.
  * Listener return values are observed for promise rejections. Rejections are
  * reported asynchronously without delaying emit or subsequent listeners.
+ * Named and catch-all listeners use EventEmitter3 context semantics. Omitted
+ * and falsy registration contexts use this emitter as the receiver. Omitted
+ * and falsy removal contexts match listeners registered with any receiver.
  *
  * @example
  * ```ts
@@ -42,6 +68,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
     EventEmitter.ListenerFn,
     EventEmitter.ListenerFn
   >();
+  private anyEventEmitter?: EventEmitter<{ event: AnyEventListener }, unknown>;
 
   override on<E extends keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>>(
     event: E,
@@ -72,21 +99,99 @@ export abstract class TypedEventEmitter extends EventEmitter {
   }
 
   /**
-   * Dispatches synchronously. A thrown listener stops the current dispatch
-   * and is reported through `emittedEvent:error`.
+   * Observes every emitted event, including diagnostics, after its named listeners.
+   *
+   * @param listener - Receives the event name followed by the original arguments.
+   * @param context - The listener's `this` value. Omitted or falsy values use this emitter.
+   * @returns This emitter.
+   * @throws {TypeError} If the listener is not a function.
+   */
+  onAny(listener: AnyEventListener, context?: unknown): this {
+    this.anyEventEmitter ??= new EventEmitter();
+    this.anyEventEmitter.on(
+      'event',
+      this.wrapAnyListener(listener, false),
+      context || this,
+    );
+    return this;
+  }
+
+  /**
+   * Removes matching catch-all registrations made with the original callback.
+   *
+   * @param listener - The listener passed to `onAny` or `onceAny`.
+   * @param context - A truthy value restricts removal to this context. Omitted
+   * or falsy values remove every registration of the callback.
+   * @returns This emitter.
+   */
+  offAny(listener: AnyEventListener, context?: unknown): this {
+    const emitter = this.anyEventEmitter;
+    if (emitter) {
+      for (const wrapped of emitter.listeners('event')) {
+        if (this.originalListeners.get(wrapped) === listener) {
+          emitter.off('event', wrapped, context);
+        }
+      }
+      if (emitter.listenerCount('event') === 0)
+        this.anyEventEmitter = undefined;
+    }
+    return this;
+  }
+
+  /**
+   * Observes the first event to reach the catch-all listeners.
+   *
+   * @param listener - Receives the event name followed by the original arguments.
+   * @param context - The listener's `this` value. Omitted or falsy values use this emitter.
+   * @returns This emitter.
+   * @throws {TypeError} If the listener is not a function.
+   */
+  onceAny(listener: AnyEventListener, context?: unknown): this {
+    this.anyEventEmitter ??= new EventEmitter();
+    this.anyEventEmitter.once(
+      'event',
+      this.wrapAnyListener(listener, true),
+      context || this,
+    );
+    return this;
+  }
+
+  /**
+   * Dispatches named listeners, then catch-all listeners, synchronously.
+   * A thrown listener stops its group and is reported through
+   * `emittedEvent:error` after both groups have dispatched.
+   *
+   * @returns Whether either group had listeners when it began dispatch.
    */
   override emit<M extends EventMap, E extends keyof WithSharedEvents<M>>(
     this: { readonly [EMITTED_EVENTS]: M },
     event: E,
     ...args: Parameters<WithSharedEvents<M>[E]>
   ): boolean;
-  override emit(event: string | symbol, ...args: unknown[]): boolean {
+  override emit(event: EventKey, ...args: unknown[]): boolean {
+    return this.dispatchEvent(eventName(event), args);
+  }
+
+  private dispatchEvent(event: string | symbol, args: unknown[]): boolean {
+    let named = true;
+    let namedFailure: { thrown: unknown } | undefined;
     try {
-      return super.emit(event, ...args);
+      named = super.emit(event, ...args);
     } catch (thrown) {
-      this.reportEmittedEventError(event, thrown);
-      return true;
+      namedFailure = { thrown };
     }
+
+    let any = true;
+    let anyFailure: { thrown: unknown } | undefined;
+    try {
+      any = this.anyEventEmitter?.emit('event', event, ...args) ?? false;
+    } catch (thrown) {
+      anyFailure = { thrown };
+    }
+
+    if (namedFailure) this.reportEmittedEventError(event, namedFailure.thrown);
+    if (anyFailure) this.reportEmittedEventError(event, anyFailure.thrown);
+    return named || any;
   }
 
   /**
@@ -95,20 +200,14 @@ export abstract class TypedEventEmitter extends EventEmitter {
    * @param event - The original event.
    * @param thrown - The listener failure.
    */
-  private reportEmittedEventError(
-    event: string | symbol,
-    thrown: unknown,
-  ): void {
+  private reportEmittedEventError(event: EventKey, thrown: unknown): void {
     if (event === 'emittedEvent:error') return;
 
     const error = toError(thrown);
-    this.handleEmittedEventError(error, event);
+    const name = eventName(event);
+    this.handleEmittedEventError(error, name);
 
-    try {
-      super.emit('emittedEvent:error', error, event);
-    } catch {
-      // A failing diagnostic listener cannot report its own failure.
-    }
+    this.dispatchEvent('emittedEvent:error', [error, name]);
   }
 
   private async handleEmittedEventError(
@@ -143,9 +242,20 @@ export abstract class TypedEventEmitter extends EventEmitter {
 
   override off = this.removeListener;
 
-  declare removeAllListeners: (
+  /**
+   * Clears the named listeners for the given event. Omitting the event
+   * clears all named and catch-all listeners.
+   *
+   * @param event - The event to clear.
+   * @returns This emitter.
+   */
+  override removeAllListeners(
     event?: keyof WithSharedEvents<this[typeof EMITTED_EVENTS]>,
-  ) => this;
+  ): this;
+  override removeAllListeners(event?: string | symbol): this {
+    if (event === undefined) this.anyEventEmitter = undefined;
+    return super.removeAllListeners(event);
+  }
 
   /**
    * Lists registered event names, including the shared `emittedEvent:error`.
@@ -167,18 +277,18 @@ export abstract class TypedEventEmitter extends EventEmitter {
   // Keep identity even when EventEmitter3 removes a once listener before calling it.
   private readonly listenerWrappers = new WeakMap<
     EventEmitter.ListenerFn,
-    Map<string | symbol, EventEmitter.ListenerFn>
+    Map<EventKey, EventEmitter.ListenerFn>
   >();
 
   private findWrapper(
-    event: string | symbol,
+    event: EventKey,
     original: EventEmitter.ListenerFn,
   ): EventEmitter.ListenerFn | undefined {
     return this.listenerWrappers.get(original)?.get(event);
   }
 
   private wrapListener(
-    event: string | symbol,
+    event: EventKey,
     listener: EventEmitter.ListenerFn,
   ): EventEmitter.ListenerFn {
     if (typeof listener !== 'function') return listener;
@@ -199,8 +309,41 @@ export abstract class TypedEventEmitter extends EventEmitter {
     return wrapped;
   }
 
+  private wrapAnyListener(
+    listener: AnyEventListener,
+    once: boolean,
+  ): AnyEventListener {
+    if (typeof listener !== 'function') return listener;
+
+    const registration = { listener, once, called: false };
+    const invoke = (context: unknown, args: Parameters<AnyEventListener>) =>
+      this.invokeAnyListener(registration, context, args);
+    const wrapped: AnyEventListener = function (this: unknown, ...args) {
+      invoke(this, args);
+    };
+
+    this.originalListeners.set(wrapped, listener);
+    return wrapped;
+  }
+
+  private invokeAnyListener(
+    registration: AnyListenerRegistration,
+    context: unknown,
+    args: Parameters<AnyEventListener>,
+  ): void {
+    if (registration.once) {
+      // A reentrant emit may have called this listener from another snapshot.
+      if (registration.called) return;
+      registration.called = true;
+      if (this.anyEventEmitter?.listenerCount('event') === 0) {
+        this.anyEventEmitter = undefined;
+      }
+    }
+    this.invokeListener(args[0], registration.listener, context, args);
+  }
+
   private invokeListener(
-    event: string | symbol,
+    event: EventKey,
     listener: EventEmitter.ListenerFn,
     context: unknown,
     args: unknown[],
@@ -215,7 +358,7 @@ export abstract class TypedEventEmitter extends EventEmitter {
   }
 
   private async observeListenerResult(
-    event: string | symbol,
+    event: EventKey,
     result: object,
   ): Promise<void> {
     try {

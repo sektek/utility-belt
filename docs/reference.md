@@ -25,6 +25,7 @@ import { getComponent, FallbackProvider, allOf } from '@sektek/utility-belt';
 - [Core concepts](#core-concepts)
   - [Components and `getComponent`](#components-and-getcomponent)
   - [Interface types](#interface-types)
+  - [TypedEventEmitter](#typedeventemitter)
 - [Providers](#providers)
 - [Predicates](#predicates)
 - [Execution strategies](#execution-strategies)
@@ -118,6 +119,53 @@ Each interface has three related types, e.g. for `Provider`:
 | `Constructor<T>`                      | `new (...args)`                        |                                                         |
 
 Only interfaces with a single "action" method have a `*Component` type.
+
+### TypedEventEmitter
+
+Use `onAny(listener, context?)` to observe each emission from a
+`TypedEventEmitter` without knowing its event map. The exported
+`AnyEventListener` type receives the emitted string or symbol followed by the
+original arguments as `unknown[]`. Named listeners still infer their payloads
+from the emitter's event map. Numeric event keys appear as strings to observers
+and in failure diagnostics. The string `'*'` is an ordinary event name.
+
+```ts
+import type { AnyEventListener } from '@sektek/utility-belt';
+
+interface ObservableEmitter {
+  onAny(listener: AnyEventListener): void;
+  offAny(listener: AnyEventListener): void;
+}
+
+function observe(emitter: ObservableEmitter, listener: AnyEventListener) {
+  emitter.onAny(listener);
+  return () => emitter.offAny(listener);
+}
+```
+
+- `onceAny(listener, context?)` removes each registration before calling it the
+  first time. If a named listener emits a nested event, the nested event reaches
+  observers before the outer event reaches them.
+- `offAny(listener, context?)` removes matching persistent and one-time
+  registrations by the original callback. All three methods return the emitter
+  for chaining.
+- Named and catch-all listeners share EventEmitter3's context rules. Registration
+  uses the emitter as the receiver when the context is omitted or falsy, such as
+  `null`, `false`, `0`, or `''`. Removal with an omitted or falsy context
+  matches the callback across all receivers. A truthy context limits removal to
+  registrations with that receiver.
+- Dispatch runs named listeners first, then catch-all listeners, synchronously in
+  registration order within each group. Observers receive events even when there
+  are zero named listeners. `emit` returns `true` if either group had listeners
+  when it began dispatch, including when a listener threw.
+- A synchronous throw stops the listener's group. After both groups have
+  dispatched, `emittedEvent:error` reports each failure in dispatch order. A
+  rejected listener result is reported asynchronously. Each diagnostic carries
+  the error and the original event name and is visible to catch-all listeners.
+  Diagnostic listener failures are contained.
+- `eventNames()`, `listeners(event)`, and `listenerCount(event)` describe named
+  registrations. `removeAllListeners(event)` clears named listeners for that
+  event. `removeAllListeners()` clears both groups.
 
 ## Providers
 
