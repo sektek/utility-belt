@@ -1,4 +1,4 @@
-# CLAUDE.md — @sektek/utility-belt
+# @sektek/utility-belt
 
 Foundational library providing providers, predicates, execution strategies, HTTP utilities, collections, and type interfaces used across the monorepo.
 

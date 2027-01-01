@@ -10,7 +10,7 @@
 .release-it.json
 
 CHANGELOG.md
-CLAUDE.md
+AGENTS.md
 
 /src/
 index.ts
