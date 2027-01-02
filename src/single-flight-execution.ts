@@ -7,27 +7,7 @@ import type { Execution } from './types/execution.js';
  * Sharing is local to the instance within one runtime.
  */
 export class SingleFlightExecution implements Execution {
-  private static readonly executions = new WeakMap<
-    () => unknown,
-    SingleFlightExecution
-  >();
   private pending?: Promise<unknown>;
-
-  /**
-   * Shares static calls by function reference. Use an instance for inline callbacks.
-   *
-   * @template R - The operation's result type.
-   * @param fn - The function identifying the operation.
-   * @returns The pending promise shared by static calls for this function.
-   */
-  static run<R>(fn: () => R | Promise<R>): Promise<Awaited<R>> {
-    let execution = SingleFlightExecution.executions.get(fn);
-    if (!execution) {
-      execution = new SingleFlightExecution();
-      SingleFlightExecution.executions.set(fn, execution);
-    }
-    return execution.run(fn);
-  }
 
   /**
    * Schedules the first callback in a microtask. Overlapping calls receive

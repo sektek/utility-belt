@@ -41,7 +41,8 @@ describe('SingleFlightExecution', function () {
     expect(await execution.run(work)).to.equal(7);
   });
 
-  it('shares synchronous throws across static calls and releases the entry', async function () {
+  it('shares synchronous throws and allows a retry', async function () {
+    const execution = new SingleFlightExecution();
     const error = new Error('failed');
     const work = sinon
       .stub()
@@ -49,13 +50,13 @@ describe('SingleFlightExecution', function () {
       .throws(error)
       .onSecondCall()
       .returns(3);
-    const first = SingleFlightExecution.run(work);
-    expect(SingleFlightExecution.run(work)).to.equal(first);
+    const first = execution.run(work);
+    expect(execution.run(work)).to.equal(first);
     await expect(first).to.be.rejectedWith(error);
-    expect(await SingleFlightExecution.run(work)).to.equal(3);
+    expect(await execution.run(work)).to.equal(3);
   });
 
-  it('shares inline calls per instance and isolates static callbacks', async function () {
+  it('shares inline calls while keeping instances independent', async function () {
     const execution = new SingleFlightExecution();
     let calls = 0;
     const work = () => ++calls;
@@ -63,10 +64,8 @@ describe('SingleFlightExecution', function () {
       execution.run(work),
       execution.run(() => ++calls),
       new SingleFlightExecution().run(work),
-      SingleFlightExecution.run(work),
-      SingleFlightExecution.run(() => 'other'),
     ]);
-    expect(results).to.deep.equal([1, 1, 2, 3, 'other']);
+    expect(results).to.deep.equal([1, 1, 2]);
   });
 
   it('registers the promise before the callback can re-enter', async function () {
