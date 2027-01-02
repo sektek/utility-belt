@@ -1,4 +1,5 @@
 import { ProviderComponent, ProviderFn } from '../types/index.js';
+import { SingleFlightExecution } from '../single-flight-execution.js';
 import { getComponent } from '../get-component.js';
 
 /**
@@ -23,7 +24,8 @@ export type SingletonProviderOptions<T> = {
 export class SingletonProvider<T> {
   #instance: T | undefined;
   #provider: ProviderFn<T>;
-  #promise: PromiseLike<T> | T | undefined;
+  readonly #execution = new SingleFlightExecution();
+  #initializing?: Promise<T>;
 
   constructor(opts: SingletonProviderOptions<T>) {
     this.#provider = getComponent(opts.provider, 'get');
@@ -44,26 +46,25 @@ export class SingletonProvider<T> {
       return this.#instance;
     }
 
+    const initializing = this.#execution.run(async () => {
+      this.#instance = await this.#provider();
+      return this.#instance;
+    });
+    this.#initializing = initializing;
     try {
-      this.#promise ??= this.#provider();
-      this.#instance = await this.#promise;
-    } catch (error) {
-      this.#instance = undefined;
-      throw error;
+      return await initializing;
     } finally {
-      this.#promise = undefined;
+      if (this.#initializing === initializing) {
+        this.#initializing = undefined;
+      }
     }
-
-    return this.#instance as T;
   }
 
   async reset() {
     try {
-      await this.#promise;
+      await this.#initializing;
     } catch {
-      // Ignore errors from the provider during reset
-    } finally {
-      this.#promise = undefined;
+      // Initialization errors belong to get() callers.
     }
     this.#instance = undefined;
   }
