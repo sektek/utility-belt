@@ -117,19 +117,26 @@ describe('SingletonProvider', function () {
     expect(instance1).to.not.equal(instance3);
   });
 
-  it('reset() should handle provider function that rejects', async function () {
+  it('reset() waits for failed initialization and permits a retry', async function () {
     const error = new Error('Provider failed');
-    const providerFn = async () => {
-      await new Promise(resolve => setTimeout(resolve, 100));
-      throw error;
-    };
-    const provider = new SingletonProvider({
-      provider: { get: providerFn },
-    });
+    const get = sinon
+      .stub()
+      .onFirstCall()
+      .rejects(error)
+      .onSecondCall()
+      .resolves(42);
+    const provider = SingletonProvider.wrap({ get });
 
-    const promise1 = provider.get();
-    expect(provider.reset()).to.not.be.rejected;
+    const first = provider.get();
+    const second = provider.get();
+    await Promise.all([
+      provider.reset(),
+      expect(first).to.be.rejectedWith(error),
+      expect(second).to.be.rejectedWith(error),
+    ]);
 
-    expect(promise1).to.be.rejectedWith(error);
+    expect(await provider.get()).to.equal(42);
+    expect(await provider.get()).to.equal(42);
+    expect(get).to.have.been.calledTwice;
   });
 });
