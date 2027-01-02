@@ -28,7 +28,7 @@ export class TimeoutExecution implements Execution {
    * @param opts - Settings to override.
    * @returns A new execution.
    */
-  static with(opts: TimeoutExecutionOptions): TimeoutExecution {
+  static with(opts: Partial<TimeoutExecutionOptions>): TimeoutExecution {
     return new TimeoutExecution(opts);
   }
 
@@ -38,7 +38,7 @@ export class TimeoutExecution implements Execution {
    * @param opts - Settings to override.
    * @returns A new execution with the merged settings.
    */
-  with(opts: TimeoutExecutionOptions): TimeoutExecution {
+  with(opts: Partial<TimeoutExecutionOptions>): TimeoutExecution {
     return new TimeoutExecution({ ...this.#opts, ...opts });
   }
 
