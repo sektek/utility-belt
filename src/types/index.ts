@@ -6,6 +6,8 @@ export * from './component.js';
 export * from './constructor.js';
 export * from './error-handler.js';
 export * from './event-emitting-service.js';
+export * from './execution.js';
+export * from './feature.js';
 export * from './execution-strategy.js';
 export * from './iterable-provider.js';
 export * from './mutator.js';
