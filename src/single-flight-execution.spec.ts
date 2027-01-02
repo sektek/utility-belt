@@ -17,7 +17,7 @@ describe('SingleFlightExecution', function () {
     );
     const first = execution.run(work);
     await Promise.resolve();
-    const second = execution.run(work);
+    const second = execution.run(() => work());
     expect(second).to.equal(first);
     expect(work.calledOnce).to.equal(true);
     finish(42);
@@ -36,7 +36,7 @@ describe('SingleFlightExecution', function () {
       .onSecondCall()
       .resolves(7);
     const first = execution.run(work);
-    expect(execution.run(work)).to.equal(first);
+    expect(execution.run(() => 99)).to.equal(first);
     await expect(first).to.be.rejectedWith(error);
     expect(await execution.run(work)).to.equal(7);
   });
@@ -55,17 +55,18 @@ describe('SingleFlightExecution', function () {
     expect(await SingleFlightExecution.run(work)).to.equal(3);
   });
 
-  it('isolates callbacks and instances', async function () {
+  it('shares inline calls per instance and isolates static callbacks', async function () {
     const execution = new SingleFlightExecution();
     let calls = 0;
     const work = () => ++calls;
     const results = await Promise.all([
       execution.run(work),
-      execution.run(() => 'other'),
+      execution.run(() => ++calls),
       new SingleFlightExecution().run(work),
       SingleFlightExecution.run(work),
+      SingleFlightExecution.run(() => 'other'),
     ]);
-    expect(results).to.deep.equal([1, 'other', 2, 3]);
+    expect(results).to.deep.equal([1, 1, 2, 3, 'other']);
   });
 
   it('registers the promise before the callback can re-enter', async function () {

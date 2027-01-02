@@ -1,43 +1,48 @@
 import type { Execution } from './types/execution.js';
 
 /**
- * Shares one pending promise across calls with the same function reference.
- * Reuse the callback to share work. Each new closure starts independent work.
- * Each instance has its own set of pending operations.
+ * Shares one pending promise across all calls on an instance, including
+ * calls with fresh inline functions. Use a separate instance for each
+ * logical operation and keep its result type consistent across calls.
+ * Sharing is local to the instance within one runtime.
  */
 export class SingleFlightExecution implements Execution {
-  private static readonly shared = new SingleFlightExecution();
-  private readonly pending = new WeakMap<() => unknown, Promise<unknown>>();
+  private static readonly executions = new WeakMap<
+    () => unknown,
+    SingleFlightExecution
+  >();
+  private pending?: Promise<unknown>;
 
   /**
-   * Runs an operation on the shared execution.
+   * Shares static calls by function reference. Use an instance for inline callbacks.
    *
    * @template R - The operation's result type.
    * @param fn - The function identifying the operation.
    * @returns The pending promise shared by static calls for this function.
    */
   static run<R>(fn: () => R | Promise<R>): Promise<Awaited<R>> {
-    return SingleFlightExecution.shared.run(fn);
+    let execution = SingleFlightExecution.executions.get(fn);
+    if (!execution) {
+      execution = new SingleFlightExecution();
+      SingleFlightExecution.executions.set(fn, execution);
+    }
+    return execution.run(fn);
   }
 
   /**
-   * Schedules the operation in a microtask or joins its pending run.
+   * Schedules the first callback in a microtask. Overlapping calls receive
+   * its promise and their callbacks are skipped.
    * After settlement, the next call starts a fresh run.
    *
    * @template R - The operation's result type.
-   * @param fn - The function identifying the operation.
+   * @param fn - The operation to start if the instance is idle.
    * @returns The same promise for the result or failure for all overlapping calls.
    */
   run<R>(fn: () => R | Promise<R>): Promise<Awaited<R>> {
-    const current = this.pending.get(fn);
-    if (current) {
-      // Each entry holds only the result of its own key function.
-      return current as Promise<Awaited<R>>;
+    if (!this.pending) {
+      this.pending = this.invoke(fn);
     }
-
-    const result = this.invoke(fn);
-    this.pending.set(fn, result);
-    return result;
+    return this.pending as Promise<Awaited<R>>;
   }
 
   private async invoke<R>(fn: () => R | Promise<R>): Promise<Awaited<R>> {
@@ -46,7 +51,7 @@ export class SingleFlightExecution implements Execution {
     try {
       return await fn();
     } finally {
-      this.pending.delete(fn);
+      this.pending = undefined;
     }
   }
 }
