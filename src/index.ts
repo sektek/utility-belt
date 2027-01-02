@@ -16,6 +16,7 @@ export * from './providers/index.js';
 export * from './queue.js';
 export * from './sleep.js';
 export * from './take.js';
+export * from './timeout-execution.js';
 export {
   type AnyEventListener,
   TypedEventEmitter,
