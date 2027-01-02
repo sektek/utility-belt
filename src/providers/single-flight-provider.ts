@@ -50,14 +50,3 @@ export class SingleFlightProvider<T> implements Provider<T> {
     return this.execution.run(() => Promise.resolve(this.provider()));
   }
 }
-
-/**
- * Creates a {@link SingleFlightProvider} around a provider component.
- *
- * @template T - The value supplied by the provider.
- * @param provider - The function or object to wrap.
- * @returns An independent wrapper that shares pending lookups.
- */
-export const singleFlight = <T>(
-  provider: ProviderComponent<T>,
-): SingleFlightProvider<T> => SingleFlightProvider.wrap(provider);

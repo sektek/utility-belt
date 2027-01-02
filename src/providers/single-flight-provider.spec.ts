@@ -2,7 +2,7 @@ import { expect, use } from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 import sinon from 'sinon';
 
-import { SingleFlightProvider, singleFlight } from '../index.js';
+import { SingleFlightProvider } from '../index.js';
 
 use(chaiAsPromised);
 
@@ -39,8 +39,8 @@ describe('SingleFlightProvider', function () {
   it('isolates wrappers around the same synchronous function', async function () {
     let calls = 0;
     const lookup = () => ++calls;
-    const first = singleFlight(lookup);
-    const second = singleFlight(lookup);
+    const first = SingleFlightProvider.wrap(lookup);
+    const second = SingleFlightProvider.wrap(lookup);
     expect(await Promise.all([first.get(), second.get()])).to.deep.equal([
       1, 2,
     ]);
