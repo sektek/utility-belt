@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/sektek/utility-belt/compare/v0.6.1...v0.6.2) (2027-01-02)
+
+### Features
+
+* **typed-event-emitter:** add onAny, offAny and onceAny ([#129](https://github.com/sektek/utility-belt/issues/129)) ([d473d29](https://github.com/sektek/utility-belt/commit/d473d29a80e8e185fc4f4604474e0152262f8ec2))
+* **utility-belt:** add Feature and Execution types ([#131](https://github.com/sektek/utility-belt/issues/131)) ([dd2d353](https://github.com/sektek/utility-belt/commit/dd2d353b9bb59103f3c1552c242130a9d11392f9))
+
 ## [0.6.1](https://github.com/sektek/utility-belt/compare/v0.6.0...v0.6.1) (2026-12-29)
 
 ### Features
